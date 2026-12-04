@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/dt/@kushalicious/jevcache.svg?label=npm%20downloads&style=for-the-badge&logo=npm&logoColor=f3f3ef&color=94b8ff&labelColor=050505" alt="npm downloads, all time" /></a>
+  <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/dt/@kushalicious/jevcache.svg?label=npm%20downloads&style=for-the-badge&logo=npm&logoColor=white&color=2ea44f" alt="npm downloads, all time" /></a>
   <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/v/@kushalicious/jevcache.svg?style=for-the-badge" alt="npm version" /></a>
   <a href="https://github.com/kushals256/jevcache/pkgs/container/jevcache"><img src="https://img.shields.io/badge/docker-ghcr.io-blue?style=for-the-badge&logo=docker&logoColor=white" alt="Docker container" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge" alt="MIT License" /></a>
