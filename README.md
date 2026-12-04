@@ -5,8 +5,11 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/dt/@kushalicious/jevcache.svg?label=npm%20downloads&style=for-the-badge&logo=npm&logoColor=f3f3ef&color=94b8ff&labelColor=050505" alt="npm downloads, all time" height="44" /></a>
+</p>
+
+<p align="center">
   <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/v/@kushalicious/jevcache.svg?style=flat-square" alt="npm version" /></a>
-  <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/dt/@kushalicious/jevcache.svg?label=downloads&style=flat-square" alt="npm downloads" /></a>
   <a href="https://github.com/kushals256/jevcache/pkgs/container/jevcache"><img src="https://img.shields.io/badge/docker-ghcr.io-blue?style=flat-square" alt="Docker container" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" alt="MIT License" /></a>
   <a href="https://morrowcache.vercel.app"><img src="https://img.shields.io/badge/site-morrowcache-blueviolet?style=flat-square" alt="Website" /></a>
