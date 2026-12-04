@@ -8,6 +8,7 @@ import { createApp } from "../src/server.js";
 import type { IntentAdjudicator } from "../src/adjudicator/types.js";
 import {
   buildNamespace,
+  contractHash,
   exactKey,
   priorDigest,
   systemHash,
@@ -425,6 +426,7 @@ describe("createApp integration", () => {
         model: "openai/gpt-4o-mini",
         systemHash: systemHash(body.messages),
         toolsHash: toolsHash(body),
+        contractHash: contractHash(body),
         temperatureBucket: temperatureBucket(undefined, cfg.temperatureMax),
       }),
       digested.digest,

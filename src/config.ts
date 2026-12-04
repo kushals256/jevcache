@@ -23,6 +23,11 @@ export type Config = {
   shadow: boolean;
   adminToken: string;
   rateLimitRpm: number;
+  /**
+   * Take the client address for rate limiting from X-Forwarded-For (TRUST_PROXY=on).
+   * Off by default: a client can set that header to anything.
+   */
+  trustProxy: boolean;
   corsOrigin: string;
   upstreamTimeoutMs: number;
   /** Admit timeout (JEV_TIMEOUT_MS or ADJUDICATOR_TIMEOUT_MS). */
@@ -70,6 +75,35 @@ function env(name: string, fallback = ""): string {
   return (process.env[name] ?? fallback).trim();
 }
 
+/**
+ * True for template values such as `sk-or-v1-...`, `sk-…` or `<your-key>`. Real keys and tokens
+ * never contain an ellipsis or angle brackets, so these are treated as "not set" everywhere.
+ */
+export function isPlaceholderSecret(value: string | undefined): boolean {
+  const v = (value ?? "").trim();
+  if (!v) return false;
+  return v.includes("...") || v.includes("…") || /^<.*>$/.test(v);
+}
+
+/** Read a secret from the environment; placeholders count as unset. */
+export function secretEnv(name: string): string {
+  const v = env(name);
+  return isPlaceholderSecret(v) ? "" : v;
+}
+
+/** Names of secret variables that are set to a placeholder, for diagnostics. */
+export function placeholderSecrets(): string[] {
+  return SECRET_VARS.filter((n) => isPlaceholderSecret(process.env[n]));
+}
+
+export const SECRET_VARS = [
+  "OPENROUTER_API_KEY",
+  "UPSTREAM_API_KEY",
+  "OPENAI_API_KEY",
+  "ADJUDICATOR_API_KEY",
+  "JEVCACHE_ADMIN_TOKEN",
+] as const;
+
 function num(name: string, fallback: number): number {
   const v = env(name);
   if (!v) return fallback;
@@ -87,10 +121,10 @@ export function loadConfig(): Config {
     port: num("PORT", 8080),
     host,
     dataDir: env("DATA_DIR", "./data"),
-    openrouterApiKey: env("OPENROUTER_API_KEY"),
+    openrouterApiKey: secretEnv("OPENROUTER_API_KEY"),
     jevModel: env("JEV_MODEL", "typesafe/jev-1.13"),
     upstreamBaseUrl: env("UPSTREAM_BASE_URL", "https://openrouter.ai/api/v1").replace(/\/$/, ""),
-    upstreamApiKey: env("UPSTREAM_API_KEY"),
+    upstreamApiKey: secretEnv("UPSTREAM_API_KEY"),
     intentThreshold: num("INTENT_THRESHOLD", 0.85),
     candidateK: num("CANDIDATE_K", 5),
     recentN: num("RECENT_N", 64),
@@ -101,8 +135,9 @@ export function loadConfig(): Config {
     ttlSeconds,
     maxEntries: num("MAX_ENTRIES", 10000),
     shadow: env("JEVCACHE_SHADOW", "0") === "1",
-    adminToken: env("JEVCACHE_ADMIN_TOKEN"),
+    adminToken: secretEnv("JEVCACHE_ADMIN_TOKEN"),
     rateLimitRpm: num("RATE_LIMIT_RPM", host === "127.0.0.1" || host === "localhost" ? 0 : 60),
+    trustProxy: ["on", "1", "true"].includes(env("TRUST_PROXY", "off").toLowerCase()),
     corsOrigin: env("CORS_ORIGIN"),
     upstreamTimeoutMs: num("UPSTREAM_TIMEOUT_MS", 120_000),
     jevTimeoutMs: num(
@@ -114,7 +149,7 @@ export function loadConfig(): Config {
     adjudicator: env("ADJUDICATOR", env("ADJUDICATOR_BACKEND", "jev")).toLowerCase() || "jev",
     adjudicatorUrl: env("ADJUDICATOR_URL", env("JEV_DECISIONS_URL")),
     adjudicatorModel: env("ADJUDICATOR_MODEL"),
-    adjudicatorApiKey: env("ADJUDICATOR_API_KEY"),
+    adjudicatorApiKey: secretEnv("ADJUDICATOR_API_KEY"),
     freshnessMode: mode === "off" ? "off" : "on",
     embeddingMode: env("EMBEDDING_MODE", "off") === "openai" ? "openai" : "off",
     ttlLiveSeconds: num("TTL_LIVE_SECONDS", 0),

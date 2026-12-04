@@ -7,7 +7,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.js";
+import { loadConfig, placeholderSecrets, secretEnv } from "./config.js";
 import { createApp } from "./server.js";
 import { loadPriceOverlay } from "./prices.js";
 import {
@@ -132,7 +132,7 @@ async function cmdInit(): Promise<void> {
   const base = `http://${host}:${port}`;
   const { created, updated } = upsertEnvVars(dest, {
     OPENAI_BASE_URL: `${base}/v1`,
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || "",
+    OPENAI_API_KEY: secretEnv("OPENAI_API_KEY") || secretEnv("OPENROUTER_API_KEY"),
     HOST: host,
     PORT: port,
     DATA_DIR: process.env.DATA_DIR || "./data",
@@ -141,7 +141,7 @@ async function cmdInit(): Promise<void> {
   if (created) console.log(`Created ${dest}`);
   else console.log(`Updated ${dest}: ${updated.join(", ")}`);
   console.log(`  OPENAI_BASE_URL=${base}/v1  ← point your app here`);
-  if (!process.env.OPENROUTER_API_KEY?.trim()) {
+  if (!secretEnv("OPENROUTER_API_KEY")) {
     console.log("  Add OPENROUTER_API_KEY=… for Jev same-intent hits (exact-only without it).");
   }
   printWireSnippets(base);
@@ -221,11 +221,8 @@ async function cmdVerify(): Promise<void> {
   const model = flagValue("model") || process.env.DEMO_MODEL || "openai/gpt-4o-mini";
   const keyEnv = flagValue("key-env");
   const key = keyEnv
-    ? process.env[keyEnv] || ""
-    : cfg.upstreamApiKey ||
-      process.env.OPENROUTER_API_KEY ||
-      process.env.OPENAI_API_KEY ||
-      "";
+    ? secretEnv(keyEnv)
+    : cfg.upstreamApiKey || cfg.openrouterApiKey || secretEnv("OPENAI_API_KEY");
 
   console.log("MorrowCache verify");
   try {
@@ -359,7 +356,7 @@ async function ensureKeysInteractive(): Promise<void> {
   if (adjudicatorReady(cfgPeek) && isSystemOneKind(resolveAdjudicatorKind(cfgPeek))) {
     return;
   }
-  if (process.env.OPENROUTER_API_KEY?.trim() || process.env.MOCK_JEV === "1") return;
+  if (secretEnv("OPENROUTER_API_KEY") || process.env.MOCK_JEV === "1") return;
   if (!process.stdin.isTTY) {
     console.warn(
       "[jevcache] No OPENROUTER_API_KEY — exact-cache only (or set ADJUDICATOR=kev|laya).",
@@ -380,20 +377,16 @@ async function ensureKeysInteractive(): Promise<void> {
       return;
     }
     process.env.OPENROUTER_API_KEY = key;
-    if (!process.env.UPSTREAM_API_KEY?.trim()) process.env.UPSTREAM_API_KEY = key;
+    const upstreamWasSet = !!secretEnv("UPSTREAM_API_KEY");
+    if (!upstreamWasSet) process.env.UPSTREAM_API_KEY = key;
     const save = (await rl.question("Save to ./.env for next time? [Y/n] ")).trim().toLowerCase();
     if (save === "" || save === "y" || save === "yes") {
       const dest = path.join(process.cwd(), ".env");
-      const lines = [
-        `OPENROUTER_API_KEY=${key}`,
-        `UPSTREAM_API_KEY=${process.env.UPSTREAM_API_KEY}`,
-        `UPSTREAM_BASE_URL=${process.env.UPSTREAM_BASE_URL || "https://openrouter.ai/api/v1"}`,
-        `HOST=${process.env.HOST || "127.0.0.1"}`,
-        `PORT=${process.env.PORT || "8080"}`,
-        `DATA_DIR=${process.env.DATA_DIR || "./data"}`,
-        "",
-      ];
-      fs.writeFileSync(dest, lines.join("\n"));
+      // Merge into the existing file: only the keys entered here change, everything else is kept.
+      upsertEnvVars(dest, {
+        OPENROUTER_API_KEY: key,
+        ...(upstreamWasSet ? {} : { UPSTREAM_API_KEY: key }),
+      });
       console.log(`Saved ${dest} (keep this private — do not commit)`);
     }
   } finally {
@@ -416,6 +409,12 @@ async function doctor(): Promise<void> {
   const live = hasFlag("live");
 
   console.log("MorrowCache doctor");
+  const placeholders = placeholderSecrets();
+  if (placeholders.length) {
+    console.log(
+      `  ${c.yellow}warn${c.reset}                ${placeholders.join(", ")} still set to a template placeholder; treated as unset. Put the real value in .env.`,
+    );
+  }
   console.log(`  adjudicator         ${adjudicatorBanner(cfg)}`);
   console.log(
     `  adj ready           ${kind === "none" ? c.dim + "off (exact-only by choice)" + c.reset : ready ? mark(true) : mark(false) + (kind === "jev" ? " (need OPENROUTER_API_KEY)" : "")}`,
@@ -711,12 +710,8 @@ async function startServer(): Promise<void> {
 
   const wantDemo = forceDemo ? true : await askDemo();
   if (wantDemo) {
-    const key =
-      cfg.upstreamApiKey ||
-      cfg.openrouterApiKey ||
-      process.env.UPSTREAM_API_KEY ||
-      process.env.OPENROUTER_API_KEY ||
-      "";
+    // Placeholders are already filtered out by loadConfig (secretEnv).
+    const key = cfg.upstreamApiKey || cfg.openrouterApiKey;
     if (!key && !cfg.mockUpstream) {
       console.warn("  Demo skipped — no upstream API key.");
     } else {

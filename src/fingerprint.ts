@@ -118,6 +118,44 @@ export function lastUserText(messages: ChatMessage[] | undefined): string {
   return "";
 }
 
+/**
+ * Fields that do not change what a correct answer looks like, or that are already part of the
+ * namespace through their own component (tools via toolsHash, temperature via temperatureBucket,
+ * model, and the conversation itself). Every other field is part of the answer contract.
+ *
+ * Deny-by-default on purpose: a field the proxy does not know about (a new OpenAI parameter,
+ * a provider extension) splits the namespace instead of letting a judged hit cross it.
+ * Precision-first: an unknown field may cost a hit, never cause a wrong one.
+ */
+const CONTRACT_NEUTRAL = new Set([
+  "messages",
+  "model",
+  "temperature",
+  "seed",
+  "user",
+  "tools",
+  "tool_choice",
+  "functions",
+  "function_call",
+  "parallel_tool_calls",
+  ...TRANSPORT_ONLY,
+]);
+
+/**
+ * Hash of the request fields that shape a valid answer: response_format, max_tokens, stop,
+ * top_p, penalties, reasoning effort and anything unrecognised. A judged hit only reuses an
+ * answer produced under the same contract.
+ */
+export function contractHash(body: ChatRequest): string {
+  const contract: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(body)) {
+    if (v === undefined || v === null) continue;
+    if (CONTRACT_NEUTRAL.has(k)) continue;
+    contract[k] = v;
+  }
+  return sha256(stableStringify(contract));
+}
+
 export function temperatureBucket(temp: number | undefined, max: number): string {
   if (temp == null) return "default";
   if (temp > max) return `high:${temp}`;
@@ -129,11 +167,20 @@ export type NamespaceParts = {
   model: string;
   systemHash: string;
   toolsHash: string;
+  /** contractHash(body): fields that shape a valid answer. */
+  contractHash: string;
   temperatureBucket: string;
 };
 
 export function buildNamespace(parts: NamespaceParts): string {
-  return [parts.tenant, parts.model, parts.systemHash.slice(0, 16), parts.toolsHash.slice(0, 16), parts.temperatureBucket].join("|");
+  return [
+    parts.tenant,
+    parts.model,
+    parts.systemHash.slice(0, 16),
+    parts.toolsHash.slice(0, 16),
+    `c:${parts.contractHash.slice(0, 16)}`,
+    parts.temperatureBucket,
+  ].join("|");
 }
 
 export function exactKey(namespace: string, body: ChatRequest): string {

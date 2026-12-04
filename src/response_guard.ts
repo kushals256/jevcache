@@ -68,6 +68,9 @@ export function isStorableCompletion(completion: unknown): StoreCheck {
   if (assistantHasToolCalls(completion)) return { ok: false, reason: "tool_calls" };
   const ch = choices[0] as Choice;
   if (ch.finish_reason === "content_filter") return { ok: false, reason: "content_filter" };
+  // A reply cut off by the token limit is not a final answer. Agents commonly retry after a
+  // truncation; storing it would hand every retry the same cut-off text.
+  if (ch.finish_reason === "length") return { ok: false, reason: "truncated" };
   const refusal = ch.message?.refusal;
   if (typeof refusal === "string" && refusal.trim()) return { ok: false, reason: "refusal" };
   if (contentHasNonText(ch.message)) return { ok: false, reason: "multimodal_response" };

@@ -16,3 +16,7 @@ docs/video/bin/
 docs/video/data/
 docs/video/*.aiff
 docs/video/silent.mp4
+# Headless browser profile used to render brand art. Holds cookies and saved logins: never commit.
+docs/launch-video-kit/brand/_x-build/
+.vercel
+.env*

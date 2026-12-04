@@ -10,7 +10,7 @@ type ToolAcc = { id: string; type: string; name: string; arguments: string };
 
 export async function teeAndAssemble(opts: {
   upstreamBody: ReadableStream<Uint8Array>;
-  onChunk: (bytes: Uint8Array) => void;
+  onChunk?: (bytes: Uint8Array) => void;
   maxBytes: number;
   signal?: AbortSignal;
 }): Promise<StreamAssembleResult> {
@@ -28,7 +28,7 @@ export async function teeAndAssemble(opts: {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
-      opts.onChunk(value);
+      opts.onChunk?.(value);
       bytes += value.byteLength;
       if (bytes > opts.maxBytes) {
         tooLarge = true;

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-04
+- **Fix: judged hits respect the answer contract.** A reworded request could be served an answer produced under a different `response_format`, `max_tokens`, `stop`, `top_p` or other answer-shaping field (for example cached prose for a JSON-mode request). The namespace now includes a contract hash. It is deny-by-default: only the conversation, model, `temperature` (bucketed separately), `seed`, `user`, tool fields (hashed separately) and transport fields are neutral; any other field, including ones the proxy does not know, splits the namespace.
+- **Cold cache:** namespaces and exact keys change with this release, so existing entries stop matching. Pin the previous version to keep them.
+- **Fix: upstream failures return OpenAI-shaped JSON.** A network error or timeout produced a plain-text `500 Internal Server Error`. The upstream layer no longer throws: unreachable → `502 upstream_unreachable`, timeout → `504 upstream_timeout`, on the cached, streaming, bypass and `/v1/models` paths. A last-resort error handler covers anything else.
+- **Streaming misses stream.** A stream miss was buffered until the model finished, so the client saw nothing until the end. It is now passed through as it arrives while a copy is assembled and stored on completion. `X-Jevcache-Reason` on a stream miss is only set when known before the body (for example `freshness_stale`).
+- **Coalescing shares stored answers only.** Concurrent identical requests still make one upstream call, including streams; the follower gets an exact `HIT`. A response that was not stored (tool calls, refusal, truncation, an unfinished stream) is never handed to a second caller: each makes its own call.
+- **Truncated replies are not stored.** `finish_reason: "length"` is returned with `X-Jevcache-Reason: truncated` and never stored, so a retry after a cut-off answer reaches the model.
+- **Fix: placeholder keys counted as configured.** `jevcache init` in a fresh project copied `sk-or-v1-...` from `.env.example`, and `doctor` reported every key as passing while every judge call failed. The template now has empty keys; values containing an ellipsis or wrapped in `<>` are treated as unset everywhere; `doctor` names any placeholder it finds.
+- **Fix: saving the key at the `start` prompt overwrote `.env`.** It now merges, like `init`.
+- **Rate limiting** keys on the socket address. `X-Forwarded-For` is used only with `TRUST_PROXY=on`, since a client can set it to anything. Idle buckets are swept.
+- **Stats:** `requests` counts only well-formed chat requests; coalesced followers count as hits, not misses.
+
 ## 2.0.2 — 2026-11-04
 - **Fix:** `jevcache init` no longer blanks keys already in `.env`. It now reads the existing file first, so `OPENAI_API_KEY`, `PORT`, `UPSTREAM_BASE_URL` and other values are kept.
 - **New:** `jevcache verify` sends a question, a reworded version and an exact repeat through the running proxy and prints only the `X-Jevcache` headers. Reads the key from `.env` (`--key-env=VAR`) and never prints it. `--model=<id>` picks the model.
@@ -19,7 +31,7 @@
 - **Stats:** `hit_rate_eligible` (hits / hits+misses) and `bypass_share` alongside overall `hit_rate`. `/stats` and `jevcache status` show both.
 - **Candidate propose:** `CANDIDATE_PROPOSE=hybrid` (default) — recency floor + Jaccard fill over `RECENT_N` before the adjudicator; `=recency` restores legacy newest-K. Similarity still never admits.
 
-## Unreleased
+## 2.1.0 — 2026-12-04
 - **Product name:** MorrowCache. npm package and CLI remain `@kushalicious/jevcache` / `jevcache`. Marketing site in `site/`.
 
 ## 0.3.1 — 2026-09-25

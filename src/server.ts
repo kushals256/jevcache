@@ -1,9 +1,11 @@
 /** SPDX-License-Identifier: MIT */
-import { Hono } from "hono";
-import { createHash, randomUUID } from "node:crypto";
+import { Hono, type Context } from "hono";
+import { getConnInfo } from "@hono/node-server/conninfo";
+import { createHash } from "node:crypto";
 import type { Config } from "./config.js";
 import {
   buildNamespace,
+  contractHash,
   exactKey,
   isTurnTier,
   lastUserText,
@@ -17,7 +19,7 @@ import {
   type ChatRequest,
 } from "./fingerprint.js";
 import { isStorableCompletion } from "./response_guard.js";
-import { assembleSseText, synthesizeHitSse } from "./stream_cache.js";
+import { synthesizeHitSse, teeAndAssemble } from "./stream_cache.js";
 import { decidePolicy } from "./policy.js";
 import { CacheStore, type CacheEntry } from "./store/sqlite.js";
 import { SingleFlight } from "./singleflight.js";
@@ -29,7 +31,14 @@ import {
   maxCandidateAgeMs,
   type RankedCandidate,
 } from "./candidates.js";
-import { forwardChatCompletions, forwardModels, usageFromBody } from "./upstream.js";
+import {
+  forwardChatCompletions,
+  forwardModels,
+  openChatStream,
+  usageFromBody,
+  withCleanup,
+  type UpstreamFailure,
+} from "./upstream.js";
 import { estimateCostUsd } from "./prices.js";
 import {
   createStats,
@@ -100,6 +109,13 @@ export function createApp(cfg: Config, hooks: AppHooks = {}, deps: AppDeps = {})
   const adjKind = resolveAdjudicatorKind(cfg);
   const adjReady = adjInjected || adjudicatorReady(cfg);
   const app = new Hono();
+
+  // Last-resort boundary: anything that escapes a handler still returns an OpenAI-shaped error,
+  // never a bare text 500 that SDKs cannot parse.
+  app.onError((err, c) => {
+    console.error(`[jevcache] unhandled error on ${c.req.method} ${c.req.path}:`, err);
+    return c.json({ error: { message: "internal_error", type: "jevcache_error" } }, 500);
+  });
 
   const emitHit = (
     tier: "exact" | "jev" | "turn_exact" | "turn_jev",
@@ -265,15 +281,13 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
   });
 
   app.post("/v1/chat/completions", async (c) => {
-    const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    if (!limiter.allow(ip)) return c.json({ error: { message: "rate_limited" } }, 429);
+    if (!limiter.allow(clientKey(c, cfg))) return c.json({ error: { message: "rate_limited" } }, 429);
 
     const cl = Number(c.req.header("content-length") || 0);
     if (Number.isFinite(cl) && cl > cfg.requestMaxBytes) {
       return c.json({ error: { message: "request_too_large" } }, 413);
     }
 
-    stats.requests += 1;
     const t0 = Date.now();
     let body: ChatRequest;
     try {
@@ -293,6 +307,8 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
     if (body.messages.some((m) => !m || typeof m !== "object")) {
       return c.json({ error: { message: "invalid_messages" } }, 400);
     }
+    // Only well-formed chat requests count toward hit rate; rejected input is not traffic.
+    stats.requests += 1;
 
     const auth = c.req.header("Authorization");
     const upstreamKey = bearer(auth) || cfg.upstreamApiKey;
@@ -339,6 +355,7 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
       model,
       systemHash: systemHash(body.messages),
       toolsHash: toolsHash(body),
+      contractHash: contractHash(body),
       temperatureBucket: temperatureBucket(body.temperature, cfg.temperatureMax),
     });
     const digested = priorDigest(body.messages, {
@@ -350,13 +367,14 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
     const key = exactKey(ns, body);
     const turnTier = isTurnTier(digested.priorEmpty);
     const skipJev = priorEndsWithPendingToolCalls(body.messages, cfg.priorDigestMaxMessages);
+    const wantsStream = body.stream === true;
 
     const exactRaw = store.getByExactKey(key);
     const exact = exactRaw && completionJsonStorable(exactRaw.response_json) ? exactRaw : null;
     if (exactRaw && !exact) store.delete(exactRaw.id);
     let missReason: string | undefined;
     if (exact && entryFreshForRequest(exact.created_at, reqClass, ttls, cfg, headerMaxAge)) {
-      return serveHit(c, cfg, stats, hooks, emitHit, exact, "exact", undefined, reqClass, t0, body.stream === true, turnTier, ns, job);
+      return serveHit(c, cfg, stats, emitHit, exact, "exact", undefined, reqClass, t0, wantsStream, turnTier, ns, job);
     }
     if (exact && cfg.freshnessMode === "on") {
       stats.freshness_rejects += 1;
@@ -368,10 +386,60 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
       }
     }
 
-    const { value, shared } = await flight.do(key, async () => {
+    const storeInput = (completion: Record<string, unknown>) => ({
+      ns,
+      key,
+      userText,
+      model,
+      completion,
+      classText: userText,
+    });
+
+    /**
+     * Stream a miss to the client as the upstream produces it, and assemble a copy on the side.
+     * The copy is stored once the stream completes; `settled` resolves then, with the entry if
+     * it was storable. Accounting for the miss happens at that point, when usage is known.
+     */
+    const streamMiss = async (): Promise<Resolved> => {
+      const up = await openChatStream({
+        baseUrl: cfg.upstreamBaseUrl,
+        apiKey: upstreamKey,
+        body,
+        timeoutMs: cfg.upstreamTimeoutMs,
+        signal: c.req.raw.signal,
+        mock: cfg.mockUpstream,
+      });
+      if (!up.ok) return { kind: "upstream_error", up };
+      const [toClient, toStore] = up.body.tee();
+      const settled = teeAndAssemble({ upstreamBody: toStore, maxBytes: cfg.streamCacheMaxBytes })
+        .then((assembled): StreamSettled => {
+          stats.misses += 1;
+          pushLatency(stats.latency_miss_ms, Date.now() - t0);
+          if (assembled.status === "incomplete") {
+            if (assembled.reason === "stream_too_large") stats.stream_too_large += 1;
+            else stats.stream_incomplete += 1;
+            return { entry: null };
+          }
+          if (assembled.status === "not_storable") {
+            if (assembled.reason === "tool_calls") stats.tool_calls_bypass += 1;
+            if (assembled.completion) stats.upstream_spend_usd += estimateFromCompletion(model, assembled.completion);
+            return { entry: null };
+          }
+          const stored = tryStore(store, cfg, storeInput(assembled.completion));
+          stats.upstream_spend_usd += stored.est;
+          if (!stored.ok) return { entry: null };
+          hooks.onMiss?.({ spentUsd: stored.est, preview: preview(redactSecrets(stored.entry.user_text).text) });
+          return { entry: stored.entry };
+        })
+        .catch((): StreamSettled => ({ entry: null }))
+        .finally(() => up.done());
+      return { kind: "stream_miss", stream: toClient, settled };
+    };
+
+    const resolve = async (): Promise<Resolved> => {
       const again = store.getByExactKey(key);
-      if (again && entryFreshForRequest(again.created_at, reqClass, ttls, cfg, headerMaxAge)) {
-        return { kind: "exact" as const, entry: again };
+      if (again && completionJsonStorable(again.response_json) && entryFreshForRequest(again.created_at, reqClass, ttls, cfg, headerMaxAge)) {
+        return { kind: "exact", entry: again };
       }
       if (again && cfg.freshnessMode === "on") {
         stats.freshness_rejects += 1;
@@ -412,7 +480,7 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
             const entry = loaded && completionJsonStorable(loaded.response_json) ? loaded : null;
             if (loaded && !entry) store.delete(loaded.id);
             if (entry && entryFreshForRequest(entry.created_at, reqClass, ttls, cfg, headerMaxAge)) {
-              return { kind: "jev" as const, entry, noul: admit.noul };
+              return { kind: "jev", entry, noul: admit.noul };
             }
             if (entry && cfg.freshnessMode === "on") {
               stats.freshness_rejects += 1;
@@ -433,50 +501,9 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
             }
           }
         }
-      } else if (policy.mode === "full" && !adjReady) {
-        // semantic disabled — exact only path continues to upstream
       }
 
-      if (body.stream === true) {
-        const streamed = await collectStream(cfg, body, upstreamKey, c.req.raw.signal);
-        if (!streamed.ok) {
-          return { kind: "upstream_error" as const, up: streamed.up };
-        }
-        const assembled = assembleSseText(streamed.sse, cfg.streamCacheMaxBytes);
-        if (assembled.status === "incomplete") {
-          if (assembled.reason === "stream_too_large") stats.stream_too_large += 1;
-          else stats.stream_incomplete += 1;
-          return {
-            kind: "not_stored" as const,
-            body: { error: { message: assembled.reason } },
-            reason: assembled.reason,
-            est: 0,
-            sse: streamed.sse,
-          };
-        }
-        if (assembled.status !== "stored_ready") {
-          if (assembled.reason === "tool_calls") stats.tool_calls_bypass += 1;
-          return {
-            kind: "not_stored" as const,
-            body: assembled.status === "not_storable" ? { error: { message: assembled.reason } } : {},
-            reason: assembled.reason,
-            est: 0,
-            sse: streamed.sse,
-          };
-        }
-        const stored = tryStore(store, cfg, {
-          ns,
-          key,
-          userText,
-          model,
-          completion: assembled.completion,
-          classText: userText,
-        });
-        if (!stored.ok) {
-          return { kind: "not_stored" as const, body: assembled.completion, reason: stored.reason, est: stored.est, sse: streamed.sse };
-        }
-        return { kind: "miss" as const, entry: stored.entry, est: stored.est, sse: streamed.sse };
-      }
+      if (wantsStream) return streamMiss();
 
       const up = await forwardChatCompletions({
         baseUrl: cfg.upstreamBaseUrl,
@@ -486,89 +513,69 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
         signal: c.req.raw.signal,
         mock: cfg.mockUpstream,
       });
-      if (!up.ok) {
-        return { kind: "upstream_error" as const, up };
-      }
-      const stored = tryStore(store, cfg, {
-        ns,
-        key,
-        userText,
-        model,
-        completion: up.body,
-        classText: userText,
-      });
+      if (!up.ok) return { kind: "upstream_error", up };
+      const stored = tryStore(store, cfg, storeInput(up.body));
       if (!stored.ok) {
         if (stored.reason === "tool_calls") stats.tool_calls_bypass += 1;
-        return { kind: "not_stored" as const, body: up.body, reason: stored.reason, est: stored.est };
+        return { kind: "not_stored", body: up.body, reason: stored.reason, est: stored.est };
       }
-      return { kind: "miss" as const, entry: stored.entry, est: stored.est };
-    });
+      return { kind: "miss", entry: stored.entry, est: stored.est };
+    };
 
-    if (shared) stats.coalesced += 1;
-
-    if (value.kind === "exact" || value.kind === "jev") {
-      return serveHit(
-        c,
-        cfg,
-        stats,
-        hooks,
-        emitHit,
-        value.entry,
-        value.kind,
-        value.kind === "jev" ? value.noul : undefined,
-        reqClass,
-        t0,
-        body.stream === true,
-        turnTier,
-        ns,
-        job,
-      );
+    let { value, shared } = await flight.do(key, resolve, (v) =>
+      v.kind === "stream_miss" ? v.settled : undefined,
+    );
+    if (shared) {
+      stats.coalesced += 1;
+      value = await joinShared(value, resolve);
     }
 
-    if (value.kind === "upstream_error") {
-      stats.upstream_errors += 1;
-      pushLatency(stats.latency_miss_ms, Date.now() - t0);
-      return c.json(value.up.body, value.up.status as 502);
-    }
+    switch (value.kind) {
+      case "exact":
+      case "jev":
+        return serveHit(
+          c,
+          cfg,
+          stats,
+          emitHit,
+          value.entry,
+          value.kind,
+          value.kind === "jev" ? value.noul : undefined,
+          reqClass,
+          t0,
+          wantsStream,
+          turnTier,
+          ns,
+          job,
+        );
 
-    if (value.kind === "not_stored") {
-      stats.misses += 1;
-      if (!shared) stats.upstream_spend_usd += value.est;
-      pushLatency(stats.latency_miss_ms, Date.now() - t0);
-      const reason = value.reason || missReason;
-      if (body.stream === true && value.sse) {
-        return sseResponse(value.sse, hitHeaders("MISS", "none", 0, "", undefined, reqClass, reason));
+      case "upstream_error":
+        stats.upstream_errors += 1;
+        pushLatency(stats.latency_miss_ms, Date.now() - t0);
+        return c.json(value.up.body as object, value.up.status as 502);
+
+      case "stream_miss":
+        return sseStreamResponse(value.stream, hitHeaders("MISS", "none", 0, "", undefined, reqClass, missReason));
+
+      case "not_stored":
+        stats.misses += 1;
+        stats.upstream_spend_usd += value.est;
+        pushLatency(stats.latency_miss_ms, Date.now() - t0);
+        applyHeaders(c, hitHeaders("MISS", "none", 0, "", undefined, reqClass, value.reason || missReason));
+        return c.json(value.body);
+
+      case "miss": {
+        stats.misses += 1;
+        stats.upstream_spend_usd += value.est;
+        pushLatency(stats.latency_miss_ms, Date.now() - t0);
+        hooks.onMiss?.({
+          spentUsd: value.est,
+          preview: preview(redactSecrets(value.entry.user_text).text),
+        });
+        applyHeaders(c, hitHeaders("MISS", "none", 0, value.entry.id, undefined, reqClass, missReason));
+        return c.json(JSON.parse(value.entry.response_json) as Record<string, unknown>);
       }
-      applyHeaders(c, hitHeaders("MISS", "none", 0, "", undefined, reqClass, reason));
-      return c.json(value.body);
     }
-
-    if (shared && body.stream === true) {
-      const parsed = JSON.parse(value.entry.response_json) as Record<string, unknown>;
-      stats.stream_hits += 1;
-      const tier = turnTier ? "turn_exact" : "exact";
-      countHit(stats, tier);
-      stats.saved_usd += value.entry.est_cost_usd;
-      return sseResponse(
-        synthesizeHitSse(parsed, { model, id: hitId(value.entry.id) }),
-        hitHeaders("HIT", tier, value.entry.est_cost_usd, value.entry.id, undefined, reqClass),
-      );
-    }
-
-    stats.misses += 1;
-    if (!shared) stats.upstream_spend_usd += value.est;
-    pushLatency(stats.latency_miss_ms, Date.now() - t0);
-    const parsed = JSON.parse(value.entry.response_json) as Record<string, unknown>;
-    hooks.onMiss?.({
-      spentUsd: value.est,
-      preview: preview(redactSecrets(value.entry.user_text).text),
-    });
-    if (body.stream === true) {
-      const sse = value.sse ?? synthesizeHitSse(parsed, { model, id: hitId(value.entry.id) });
-      return sseResponse(sse, hitHeaders("MISS", "none", 0, value.entry.id, undefined, reqClass, missReason));
-    }
-    applyHeaders(c, hitHeaders("MISS", "none", 0, value.entry.id, undefined, reqClass, missReason));
-    return c.json(parsed);
   });
 
   // Unsupported OpenAI surfaces
@@ -586,7 +593,7 @@ ${s.last_hits.map((h) => `<tr><td>${h.tier}</td><td>${h.intent?.toFixed?.(2) ?? 
 }
 
 async function bypassUpstream(
-  c: any,
+  c: Context,
   cfg: Config,
   body: ChatRequest,
   stats: Stats,
@@ -597,58 +604,86 @@ async function bypassUpstream(
   stats.bypasses += 1;
   const key = upstreamKey || cfg.upstreamApiKey;
   if (!key) return c.json({ error: { message: "missing upstream API key" } }, 401);
-  if (body.stream === true) {
-    if (process.env.MOCK_UPSTREAM === "1" || cfg.mockUpstream) {
-      const chunk = {
-        id: "chatcmpl-mock",
-        object: "chat.completion.chunk",
-        created: Math.floor(Date.now() / 1000),
-        model: String(body.model ?? "mock"),
-        choices: [{ index: 0, delta: { content: "MOCK_STREAM" }, finish_reason: null }],
-      };
-      const sse = `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`;
-      return new Response(sse, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
-          "X-Jevcache": "BYPASS",
-          "X-Jevcache-Reason": reason,
-        },
-      });
-    }
-    const res = await fetch(`${cfg.upstreamBaseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: c.req.raw.signal,
-    });
-    const headers = new Headers();
-    headers.set("Content-Type", res.headers.get("Content-Type") ?? "text/event-stream");
-    headers.set("X-Jevcache", "BYPASS");
-    headers.set("X-Jevcache-Reason", reason);
-    return new Response(res.body, { status: res.status, headers });
-  }
-  const up = await forwardChatCompletions({
+  const marks = { "X-Jevcache": "BYPASS", "X-Jevcache-Reason": reason };
+  const req = {
     baseUrl: cfg.upstreamBaseUrl,
     apiKey: key,
     body,
     timeoutMs: cfg.upstreamTimeoutMs,
     signal: c.req.raw.signal,
-  });
+    mock: cfg.mockUpstream,
+  };
+  if (body.stream === true) {
+    const up = await openChatStream(req);
+    if (!up.ok) {
+      stats.upstream_errors += 1;
+      return c.json(up.body as object, up.status as 502);
+    }
+    return new Response(withCleanup(up.body, up.done), {
+      status: up.status,
+      headers: { "Content-Type": up.contentType, ...marks },
+    });
+  }
+  const up = await forwardChatCompletions(req);
   pushLatency(stats.latency_miss_ms, Date.now() - t0);
   if (!up.ok) {
     stats.upstream_errors += 1;
-    return c.json(up.body, up.status as 502);
+    return c.json(up.body as object, up.status as 502);
   }
-  const usage = usageFromBody(up.body);
-  stats.upstream_spend_usd += estimateCostUsd(String(body.model ?? ""), usage.prompt, usage.completion);
-  applyHeaders(c, { "X-Jevcache": "BYPASS", "X-Jevcache-Reason": reason });
+  stats.upstream_spend_usd += estimateFromCompletion(String(body.model ?? ""), up.body);
+  applyHeaders(c, marks);
   return c.json(up.body);
 }
 
+/** Outcome of resolving a request that missed the first exact lookup. */
+type Resolved =
+  | { kind: "exact"; entry: CacheEntry }
+  | { kind: "jev"; entry: CacheEntry; noul: number }
+  | { kind: "miss"; entry: CacheEntry; est: number }
+  | { kind: "not_stored"; body: Record<string, unknown>; reason: string; est: number }
+  | { kind: "upstream_error"; up: UpstreamFailure }
+  | { kind: "stream_miss"; stream: ReadableStream<Uint8Array>; settled: Promise<StreamSettled> };
+
+type StreamSettled = { entry: CacheEntry | null };
+
+/**
+ * What a coalesced caller gets from the leader's result. Only a stored answer is shared: it is
+ * served as an exact hit. A result that was not stored (tool_calls, refusal, truncation, a
+ * stream that did not finish) is never handed to a second caller, so each one makes its own
+ * call. Upstream errors are shared, so a failing provider is not hit twice for one request.
+ */
+async function joinShared(value: Resolved, rerun: () => Promise<Resolved>): Promise<Resolved> {
+  switch (value.kind) {
+    case "miss":
+      return { kind: "exact", entry: value.entry };
+    case "stream_miss": {
+      const { entry } = await value.settled;
+      return entry ? { kind: "exact", entry } : rerun();
+    }
+    case "not_stored":
+      return rerun();
+    default:
+      return value;
+  }
+}
+
+function estimateFromCompletion(model: string, completion: Record<string, unknown>): number {
+  const usage = usageFromBody(completion);
+  return estimateCostUsd(model, usage.prompt, usage.completion);
+}
+
+/** Rate-limit key: the socket address, or the first X-Forwarded-For hop when TRUST_PROXY=on. */
+function clientKey(c: Context, cfg: Config): string {
+  if (cfg.trustProxy) {
+    const hop = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (hop) return hop;
+  }
+  try {
+    return getConnInfo(c).remote.address ?? "local";
+  } catch {
+    return "local";
+  }
+}
 
 function completionJsonStorable(responseJson: string): boolean {
   try {
@@ -673,6 +708,13 @@ function countHit(stats: Stats, tier: "exact" | "jev" | "turn_exact" | "turn_jev
   else stats.hits_jev += 1;
 }
 
+function sseStreamResponse(stream: ReadableStream<Uint8Array>, headers: Record<string, string>): Response {
+  const h = new Headers(headers);
+  h.set("Content-Type", "text/event-stream");
+  h.set("Cache-Control", "no-cache");
+  return new Response(stream, { status: 200, headers: h });
+}
+
 function sseResponse(sse: string, headers: Record<string, string>): Response {
   const h = new Headers(headers);
   h.set("Content-Type", "text/event-stream");
@@ -683,7 +725,6 @@ function serveHit(
   c: { header: (k: string, v: string) => void; json: (b: unknown, s?: number) => Response },
   cfg: Config,
   stats: Stats,
-  hooks: AppHooks,
   emitHit: (tier: "exact" | "jev" | "turn_exact" | "turn_jev", saved: number, preview: string, intent?: number) => void,
   entry: CacheEntry,
   kind: "exact" | "jev",
@@ -765,64 +806,6 @@ function tryStore(
     return { ok: true, entry, est };
   } catch {
     return { ok: false, reason: "store_error", est };
-  }
-}
-
-async function collectStream(
-  cfg: Config,
-  body: ChatRequest,
-  apiKey: string,
-  signal: AbortSignal,
-): Promise<{ ok: true; sse: string } | { ok: false; up: { status: number; body: unknown } }> {
-  if (cfg.mockUpstream || process.env.MOCK_UPSTREAM === "1") {
-    const last = [...(body.messages ?? [])].reverse().find((m) => m.role === "user");
-    const content = typeof last?.content === "string" ? last.content : "ok";
-    const created = Math.floor(Date.now() / 1000);
-    const model = String(body.model ?? "mock");
-    const chunk = {
-      id: "chatcmpl-mock",
-      object: "chat.completion.chunk",
-      created,
-      model,
-      choices: [{ index: 0, delta: { role: "assistant", content: `MOCK_ANSWER:${content}` }, finish_reason: null }],
-    };
-    const stop = {
-      id: "chatcmpl-mock",
-      object: "chat.completion.chunk",
-      created,
-      model,
-      choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-    };
-    const sse = `data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(stop)}\n\ndata: [DONE]\n\n`;
-    return { ok: true, sse };
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), cfg.upstreamTimeoutMs);
-  const onAbort = () => controller.abort();
-  signal.addEventListener("abort", onAbort);
-  try {
-    const res = await fetch(`${cfg.upstreamBaseUrl}/chat/completions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    const sse = await res.text();
-    if (!res.ok) {
-      let parsed: unknown = sse;
-      try {
-        parsed = JSON.parse(sse);
-      } catch {
-        /* */
-      }
-      return { ok: false, up: { status: res.status, body: parsed } };
-    }
-    return { ok: true, sse };
-  } catch {
-    return { ok: false, up: { status: 502, body: { error: { message: "upstream_error" } } } };
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", onAbort);
   }
 }
 

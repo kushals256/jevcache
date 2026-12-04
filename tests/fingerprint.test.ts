@@ -3,6 +3,7 @@ import {
   canonicalBody,
   exactKey,
   buildNamespace,
+  contractHash,
   systemHash,
   lastUserText,
   toolsHash,
@@ -39,7 +40,38 @@ describe("fingerprint", () => {
   });
 
   it("namespace joins parts", () => {
-    expect(buildNamespace({ tenant: "t", model: "m", systemHash: "abcdefghijklmnop", toolsHash: "1234567890abcdef", temperatureBucket: "0" })).toContain("t|m|");
+    expect(
+      buildNamespace({
+        tenant: "t",
+        model: "m",
+        systemHash: "abcdefghijklmnop",
+        toolsHash: "1234567890abcdef",
+        contractHash: "fedcba0987654321",
+        temperatureBucket: "0",
+      }),
+    ).toBe("t|m|abcdefghijklmnop|1234567890abcdef|c:fedcba0987654321|0");
+  });
+
+  it("contract hash splits on answer-shaping fields, deny-by-default", () => {
+    const base = { model: "m", messages: [{ role: "user", content: "q" }] };
+    const plain = contractHash(base);
+    // Neutral: identity, sampling seed, transport, and fields hashed elsewhere.
+    expect(contractHash({ ...base, user: "u1", seed: 7, stream: true, temperature: 0.2 })).toBe(plain);
+    expect(contractHash({ ...base, tools: [{ type: "function" }], metadata: { a: 1 } })).toBe(plain);
+    // Answer-shaping fields change the contract.
+    for (const extra of [
+      { response_format: { type: "json_object" } },
+      { max_tokens: 5 },
+      { max_completion_tokens: 5 },
+      { stop: ["\n"] },
+      { top_p: 0.1 },
+      { reasoning_effort: "high" },
+      { some_future_param: true },
+    ]) {
+      expect(contractHash({ ...base, ...extra })).not.toBe(plain);
+    }
+    // Key order does not matter.
+    expect(contractHash({ ...base, max_tokens: 5, stop: "x" })).toBe(contractHash({ stop: "x", ...base, max_tokens: 5 }));
   });
 
   it("toolsHash treats empty tools array like omit", () => {

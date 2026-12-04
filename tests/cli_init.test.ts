@@ -51,5 +51,9 @@ describe("jevcache init", () => {
     expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:8080/v1");
     expect(env.UPSTREAM_BASE_URL).toBe("https://openrouter.ai/api/v1");
     expect(env.DATA_DIR).toBe("./data");
+    // The template must not leave fake keys behind: they would look configured to every check.
+    for (const k of ["OPENROUTER_API_KEY", "UPSTREAM_API_KEY", "OPENAI_API_KEY"]) {
+      expect(env[k] ?? "").toBe("");
+    }
   });
 });
