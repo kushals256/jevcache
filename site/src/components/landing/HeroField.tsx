@@ -14,10 +14,18 @@ const COL = 50
 
 const BLUE = [148, 184, 255]
 const WHITE = [243, 243, 239]
+const PINK = [255, 182, 208]
+
+// Cursor: dashes near a moving mouse light up and fade.
+const TRAIL_R = 72
+const hash = (n: number) => {
+  const x = Math.sin(n * 127.1) * 43758.5453
+  return x - Math.floor(x)
+}
 
 type Band = { pos: number; len: number; speed: number; rgb: number[]; gap: number }
 
-export function HeroField({ className }: { className?: string }) {
+export function HeroField({ className, trail = true }: { className?: string; trail?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -35,6 +43,11 @@ export function HeroField({ className }: { className?: string }) {
     let pitch = COL
     let bands: Band[][] = []
     let vis: Float32Array = new Float32Array(0)
+    // Looser mask for cursor highlights so they reach a little into the clear oval.
+    let near: Float32Array = new Float32Array(0)
+    // Per-dash heat for both mirrored sides: [side * cols * rows + c * rows + r].
+    let heat: Float32Array = new Float32Array(0)
+    const ptr = { x: 0, y: 0, active: false, movedAt: 0 }
     let raf = 0
     let visible = true
     let start = performance.now()
@@ -77,6 +90,8 @@ export function HeroField({ className }: { className?: string }) {
       })
       // Keep an oval around the headline clear; inner columns only show near the top and bottom.
       vis = new Float32Array(cols * rows)
+      near = new Float32Array(cols * rows)
+      heat = new Float32Array(cols * rows * 2)
       const cx = w / 2
       const cy = h * 0.46
       for (let c = 0; c < cols; c++) {
@@ -85,6 +100,7 @@ export function HeroField({ className }: { className?: string }) {
           const y = r * ROW
           const d = ((x - cx) / (w * 0.37)) ** 2 + ((y - cy) / (h * 0.56)) ** 2
           vis[c * rows + r] = Math.max(0, Math.min(1, (d - 0.72) / 0.45))
+          near[c * rows + r] = Math.max(0, Math.min(1, (d - 0.5) / 0.35))
         }
       }
     }
@@ -99,8 +115,15 @@ export function HeroField({ className }: { className?: string }) {
       }
     }
 
+    // Trail: lit dashes fade out a little each frame.
+    const updatePointer = (dt: number) => {
+      const decay = Math.pow(performance.now() - scrolledAt < 400 ? 0.97 : 0.93, dt * 60)
+      for (let i = 0; i < heat.length; i++) heat[i]! *= decay
+    }
+
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h)
+      const trailing = ptr.active && performance.now() - ptr.movedAt < 120
       for (let c = 0; c < cols; c++) {
         // Intro: each column switches on from the outer edge inward, flashes, then settles.
         const delay = (c / cols) * 0.55
@@ -125,14 +148,32 @@ export function HeroField({ className }: { className?: string }) {
         const xr = w - xl - dashW
         for (let r = 0; r < rows; r++) {
           const m = vis[c * rows + r]! * on * edge
-          if (m <= 0.01) continue
+          const nm = near[c * rows + r]! * on
+          if (m <= 0.01 && nm <= 0.01) continue
           const y = r * ROW + (ROW - DASH_H) / 2
           const lv = level[r]!
           const rgb = tint[r] ?? BLUE
-          const a = Math.max(0.06, lv, flash * 0.45) * m
-          ctx.fillStyle = lv > 0 ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})` : `rgba(${BLUE[0]},${BLUE[1]},${BLUE[2]},${a})`
-          ctx.fillRect(xl, y, dashW, DASH_H)
-          ctx.fillRect(xr, y, dashW, DASH_H)
+          const base = m > 0.01 ? Math.max(0.06, lv, flash * 0.45) * m : 0
+          for (let side = 0; side < 2; side++) {
+            const x = side === 0 ? xl : xr
+            const i = side * cols * rows + c * rows + r
+            const dx = x + dashW / 2
+            const dy = y + DASH_H / 2
+            if (trailing) {
+              const d = Math.hypot(dx - ptr.x, dy - ptr.y)
+              if (d < TRAIL_R) heat[i] = Math.max(heat[i]!, 1 - d / TRAIL_R)
+            }
+            const hv = heat[i]! * nm
+            let a = base
+            let col = lv > 0 ? rgb : BLUE
+            if (hv > 0.02 && hv * 0.95 > base) {
+              a = Math.min(1, hv * 1.1)
+              col = hash(i + c * 7.3) < 0.2 ? PINK : WHITE
+            }
+            if (a <= 0.01) continue
+            ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${a})`
+            ctx.fillRect(x, y, dashW, DASH_H)
+          }
         }
       }
     }
@@ -142,6 +183,7 @@ export function HeroField({ className }: { className?: string }) {
       last = now
       if (visible && !document.hidden) {
         step(dt)
+        updatePointer(dt)
         draw((now - start) / 1000)
       }
       raf = requestAnimationFrame(loop)
@@ -167,12 +209,55 @@ export function HeroField({ className }: { className?: string }) {
     })
     io.observe(canvas)
 
+    // The canvas sits behind the hero content, so listen on its section. Mouse only.
+    const host = canvas.parentElement
+    let client: { x: number; y: number } | null = null
+    // Trail from scrolling fades slower, so a fast scroll leaves something to see.
+    let scrolledAt = -1e9
+    const track = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect()
+      const x = clientX - rect.left
+      const y = clientY - rect.top
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+        ptr.active = false
+        return
+      }
+      if (!ptr.active || Math.hypot(x - ptr.x, y - ptr.y) > 3) ptr.movedAt = performance.now()
+      ptr.x = x
+      ptr.y = y
+      ptr.active = true
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return
+      client = { x: e.clientX, y: e.clientY }
+      track(e.clientX, e.clientY)
+    }
+    // Scrolling moves the page under a still cursor without a pointermove; keep the trail following it.
+    const onScroll = () => {
+      if (!client) return
+      scrolledAt = performance.now()
+      track(client.x, client.y)
+    }
+    const onDocLeave = () => {
+      client = null
+      ptr.active = false
+    }
+    if (!reduce && trail && host) {
+      // Page-wide, so a scroll that brings the hero back under a still cursor picks it up.
+      window.addEventListener("pointermove", onMove, { passive: true })
+      document.documentElement.addEventListener("pointerleave", onDocLeave)
+      window.addEventListener("scroll", onScroll, { passive: true })
+    }
+
     return () => {
+      window.removeEventListener("pointermove", onMove)
+      document.documentElement.removeEventListener("pointerleave", onDocLeave)
+      window.removeEventListener("scroll", onScroll)
       cancelAnimationFrame(raf)
       ro.disconnect()
       io.disconnect()
     }
-  }, [])
+  }, [trail])
 
   return <canvas ref={ref} className={className} aria-hidden />
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 /** Last known good figures — keep close to live npm/GitHub so first paint isn’t stale. */
-const FALLBACK = { stars: 12, downloads: 1172 }
+const FALLBACK = { stars: 16, downloads: 2041 }
 
 /** Package first published 2026-09-19; npm range queries cap at 18 months, so sum yearly chunks. */
 const NPM_START = "2026-09-01"
@@ -38,6 +38,20 @@ export function useStats() {
     const ctrl = new AbortController()
 
     ;(async () => {
+      // Prefer the cached server endpoint (no GitHub rate limit per visitor).
+      try {
+        const r = await fetch("/api/stats", { signal: ctrl.signal })
+        const j = r.ok ? await r.json() : null
+        if (cancelled) return
+        const okStars = typeof j?.stars === "number"
+        const okDl = typeof j?.downloads === "number"
+        if (okStars) setStars(j.stars)
+        if (okDl) setDownloads(j.downloads)
+        if (okStars && okDl) return
+      } catch {
+        if (cancelled) return
+      }
+      // Fallback (local dev, or the endpoint failed): ask GitHub and npm directly.
       try {
         const [gh, npm] = await Promise.all([
           fetch("https://api.github.com/repos/kushals256/jevcache", {

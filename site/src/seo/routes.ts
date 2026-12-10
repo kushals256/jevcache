@@ -50,15 +50,6 @@ export const ROUTES: RouteMeta[] = [
     updated: "2026-11-04",
   },
   {
-    path: "/use-cases",
-    title: "LLM caching use cases: agent retries, FAQ paraphrases, local judges · MorrowCache",
-    description:
-      "Where a same-intent LLM cache helps: coding-agent retries, support questions asked in new words, local adjudication. And where it doesn't.",
-    heading: "Where MorrowCache helps",
-    crumb: "Use cases",
-    updated: "2026-11-04",
-  },
-  {
     path: "/compare",
     title: "Semantic cache comparisons: GPTCache, LiteLLM, Redis, exact caches · MorrowCache",
     description:

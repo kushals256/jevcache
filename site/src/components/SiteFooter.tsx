@@ -39,11 +39,6 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
-              <Link to="/use-cases" className="no-underline hover:text-bone">
-                Use cases
-              </Link>
-            </li>
-            <li>
               <Link to="/compare" className="no-underline hover:text-bone">
                 Compare
               </Link>

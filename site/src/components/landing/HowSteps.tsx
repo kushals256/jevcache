@@ -246,20 +246,31 @@ export function HowSteps() {
         </ol>
       </div>
 
-      <div className="border border-line">
+      <div className="relative overflow-hidden border border-line">
+        {/* Wide screens: one mosaic behind the whole blue column, so the panels read as one continuous strip. */}
+        <div className="absolute inset-y-0 left-0 hidden w-[calc(100%*1.35/2.35)] overflow-hidden bg-hit xl:block">
+          <Mosaic className="absolute inset-0" />
+        </div>
         {STEPS.map((s, i) => (
           <div
             key={s.key}
             ref={(n) => {
               refs.current[i] = n
             }}
-            className="grid border-b border-line last:border-0 xl:grid-cols-[1.35fr_1fr]"
+            className="relative grid xl:grid-cols-[1.35fr_1fr]"
           >
-            <div className="relative flex min-h-[24rem] items-center justify-center overflow-hidden bg-hit px-4 py-10 sm:px-8 sm:py-14">
-              <Mosaic className="absolute inset-0" speed={0.8 + i * 0.1} />
+            <div className="relative flex min-h-[24rem] items-center justify-center overflow-hidden bg-hit px-4 py-10 sm:px-8 sm:py-14 xl:overflow-visible xl:bg-transparent">
+              {/* Stacked layout (below xl): each panel keeps its own mosaic. */}
+              <Mosaic className="absolute inset-0 xl:hidden" speed={0.8 + i * 0.1} />
               <div className="relative flex w-full justify-center">{s.mock}</div>
             </div>
-            <div className="flex flex-col justify-center bg-ink p-6 sm:p-10">
+            {/* Divider only on the text side, so the blue panels run together as one column. */}
+            <div
+              className={cn(
+                "flex flex-col justify-center bg-ink p-6 sm:p-10",
+                i < STEPS.length - 1 && "border-b border-line",
+              )}
+            >
               <h3 className="h-display text-[clamp(1.75rem,2.6vw,2.4rem)] text-bone">{s.title}</h3>
               <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-body">{s.body}</p>
               <ul className="mt-8 space-y-3">

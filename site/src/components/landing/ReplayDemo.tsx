@@ -23,6 +23,9 @@ type Req = {
   steps: string[]
 }
 
+const STEPS_A = ["exact lookup: no match", "shortlist: empty", "sent to the upstream model", "final text stored"]
+const STEPS_B = ["exact lookup: no match", "shortlist: 1 candidate proposed", "adjudicator: same intent, admitted", "served the stored final text"]
+
 const empty = (): Req => ({ typed: "", status: "idle", ms: 0, answer: "", steps: [] })
 
 function useReducedMotion() {
@@ -114,8 +117,8 @@ export function ReplayDemo() {
     if (reduce) {
       run.current++
       setStarted(true)
-      setA({ typed: PROMPT_A, status: "done", ms: MISS_MS, answer: ANSWER, steps: ["exact lookup: no match", "shortlist: empty", "sent to the upstream model", "final text stored"] })
-      setB({ typed: PROMPT_B, status: "done", ms: HIT_MS, answer: ANSWER, steps: ["exact lookup: no match", "shortlist: 1 candidate proposed", "adjudicator: same intent, admitted", "served the stored final text"] })
+      setA({ typed: PROMPT_A, status: "done", ms: MISS_MS, answer: ANSWER, steps: STEPS_A })
+      setB({ typed: PROMPT_B, status: "done", ms: HIT_MS, answer: ANSWER, steps: STEPS_B })
       setScore(0.94)
       setFinished(true)
       return
@@ -148,8 +151,8 @@ export function ReplayDemo() {
             <span className="hidden sm:inline">recorded run</span>
           </div>
           <div className="divide-y divide-line">
-            <RequestBlock n="01" req={a} kind="miss" total={MISS_MS} />
-            <RequestBlock n="02" req={b} kind="hit" total={HIT_MS} score={score} />
+            <RequestBlock n="01" req={a} kind="miss" total={MISS_MS} allSteps={STEPS_A} />
+            <RequestBlock n="02" req={b} kind="hit" total={HIT_MS} score={score} allSteps={STEPS_B} />
           </div>
         </div>
       </div>
@@ -210,8 +213,10 @@ function RequestBlock({
   kind,
   total,
   score,
+  allSteps,
 }: {
   n: string
+  allSteps: string[]
   req: Req
   kind: "hit" | "miss"
   total: number
@@ -222,7 +227,7 @@ function RequestBlock({
   const done = req.status === "done"
   return (
     <div className={cn("px-4 py-4 transition-opacity sm:px-5", req.status === "idle" && "opacity-35")}>
-      <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
+      <div className="flex h-5 items-center gap-3 font-mono text-[11px] text-muted">
         <span>{n}</span>
         <span className="h-px flex-1 bg-line" />
         {done ? (
@@ -245,14 +250,28 @@ function RequestBlock({
           style={{ width: `${(req.ms / total) * 100}%` }}
         />
       </div>
+      {/* Every step and the full answer are laid out from the start (hidden until reached),
+          so the panel keeps its final height and the page doesn't shift while it plays. */}
       <ul className="mt-3 space-y-1 font-mono text-[11px] leading-relaxed">
-        {req.steps.map((s) => (
-          <li key={s} className={cn(s.startsWith("adjudicator") ? "text-hit" : "text-muted")}>
-            {s.startsWith("adjudicator") ? `${s} at ${(score ?? 0).toFixed(2)}` : s}
-          </li>
-        ))}
+        {allSteps.map((s) => {
+          const shown = req.steps.includes(s)
+          return (
+            <li
+              key={s}
+              aria-hidden={!shown}
+              className={cn(s.startsWith("adjudicator") ? "text-hit" : "text-muted", !shown && "invisible")}
+            >
+              {s.startsWith("adjudicator") ? `${s} at ${(score ?? 0).toFixed(2)}` : s}
+            </li>
+          )
+        })}
       </ul>
-      <p className="mt-3 min-h-[3.75rem] text-[13px] leading-relaxed text-body">{req.answer}</p>
+      <div className="mt-3 grid text-[13px] leading-relaxed">
+        <p aria-hidden className="invisible col-start-1 row-start-1">
+          {ANSWER}
+        </p>
+        <p className="col-start-1 row-start-1 text-body">{req.answer}</p>
+      </div>
     </div>
   )
 }

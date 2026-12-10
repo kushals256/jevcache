@@ -8,6 +8,8 @@ import { Mosaic } from "@/components/landing/Mosaic"
 import { RequestWindow } from "@/components/landing/RequestWindow"
 import { ReplayDemo } from "@/components/landing/ReplayDemo"
 import { ScrubText } from "@/components/landing/ScrubText"
+import { DitherEdge } from "@/components/landing/DitherEdge"
+import { PixelWake } from "@/components/landing/PixelWake"
 import { CountUp } from "@/components/CountUp"
 import { SetupPromptButton } from "@/components/SetupPromptButton"
 import { AGENT_PROMPT, BASE_URL_SNIPPET, INSTALL } from "@/content/agentPrompt"
@@ -88,7 +90,8 @@ export default function Home() {
 
       {/* ───── Hero ───── */}
       <section className="relative -mt-[calc(3.75rem+env(safe-area-inset-top,0px))] flex min-h-[100svh] flex-col overflow-hidden">
-        <HeroField className="absolute inset-0 size-full" />
+        <HeroField className="absolute inset-0 size-full" trail />
+        <PixelWake className="absolute inset-0" tone="dark" region="sides" />
         <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 pb-32 pt-36 text-center sm:px-6">
           <a
             href={`${GITHUB}/releases`}
@@ -156,7 +159,7 @@ export default function Home() {
       </section>
 
       {/* ───── Problem ───── */}
-      <section id="problem" className="section-anchor border-t border-line px-4 py-28 sm:px-6 sm:py-40">
+      <section id="problem" className="section-anchor border-t border-line px-4 py-24 sm:px-6 sm:py-32">
         <div className="mx-auto max-w-6xl">
           <p className="eyebrow">The bill</p>
           <ScrubText
@@ -214,6 +217,8 @@ export default function Home() {
       </section>
 
       {/* ───── Start (light) ───── */}
+      {/* Dither seams around the paper section (token --color-paper) */}
+      <DitherEdge color="#f1f0ea" into="above" />
       <section id="agent" className="section-anchor bg-paper px-4 py-24 text-ink sm:px-6 sm:py-32">
         <div id="start" className="mx-auto grid max-w-6xl gap-14 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
@@ -291,6 +296,7 @@ export default function Home() {
           </ol>
         </div>
       </section>
+      <DitherEdge color="#f1f0ea" into="below" />
 
       {/* ───── Stack ───── */}
       <section className="border-t border-line px-4 py-24 sm:px-6 sm:py-32">
@@ -371,9 +377,13 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Dither seam: ink (token --color-ink) dissolves down into the blue close, so the blue doesn't grow upward */}
+      <DitherEdge color="#050505" into="below" height={56} />
+
       {/* ───── Close ───── */}
       <section className="relative overflow-hidden bg-hit text-ink">
         <Mosaic className="absolute inset-0" cell={36} speed={0.7} />
+        <PixelWake className="absolute inset-0" />
         <div className="relative mx-auto flex max-w-6xl flex-col items-center px-4 py-28 text-center sm:px-6 sm:py-40">
           <h2 className="h-display text-[clamp(3rem,10vw,9rem)]">
             Skip the
@@ -405,6 +415,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+      {/* Matching seam at the bottom so the close reads centered between the two dissolves */}
+      <DitherEdge color="#050505" into="above" height={56} />
     </main>
   )
 }

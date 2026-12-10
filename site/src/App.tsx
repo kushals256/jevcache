@@ -7,7 +7,6 @@ import { SiteNav } from "@/components/SiteNav"
 import Home from "@/pages/Home"
 
 const AgentSetup = lazy(() => import("@/pages/AgentSetup"))
-const UseCases = lazy(() => import("@/pages/UseCases"))
 const Compare = lazy(() => import("@/pages/Compare"))
 const ExactCache = lazy(() => import("@/pages/compare/ExactCache"))
 const WordOverlap = lazy(() => import("@/pages/compare/WordOverlap"))
@@ -46,7 +45,6 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/agent-setup" element={<AgentSetup />} />
-          <Route path="/use-cases" element={<UseCases />} />
           <Route path="/compare" element={<Compare />} />
           <Route path="/compare/exact-cache" element={<ExactCache />} />
           <Route path="/compare/word-overlap" element={<WordOverlap />} />

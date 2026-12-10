@@ -5,7 +5,6 @@ import { SiteNav } from "@/components/SiteNav"
 import { ContentModeProvider } from "@/contentMode"
 import Home from "@/pages/Home"
 import AgentSetup from "@/pages/AgentSetup"
-import UseCases from "@/pages/UseCases"
 import Compare from "@/pages/Compare"
 import ExactCache from "@/pages/compare/ExactCache"
 import WordOverlap from "@/pages/compare/WordOverlap"
@@ -37,7 +36,6 @@ export function ContentApp() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/agent-setup" element={<AgentSetup />} />
-        <Route path="/use-cases" element={<UseCases />} />
         <Route path="/compare" element={<Compare />} />
         <Route path="/compare/exact-cache" element={<ExactCache />} />
         <Route path="/compare/word-overlap" element={<WordOverlap />} />

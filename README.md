@@ -1,7 +1,7 @@
 # MorrowCache
 
 <p align="center">
-  <img src="docs/github-social-preview.png" alt="MorrowCache — Semantic Cache for AI Coding Agents and LLMs" width="100%" />
+  <img src="docs/github-social-preview.png" alt="MorrowCache: a local cache that skips the model on repeated and reworded questions" width="100%" />
 </p>
 
 <p align="center">
@@ -13,196 +13,151 @@
 </p>
 
 <p align="center">
-  <strong>Routers pick a model. This proxy decides whether to call one.</strong>
+  <strong>Routers pick a model. MorrowCache decides whether to call one.</strong>
 </p>
 
-An open-source **semantic cache and Agent Turn Cache for OpenAI-compatible LLM APIs**: run it locally, change your client's `baseURL`, and repeated or paraphrased questions—as well as multi-step agent retries—are served in milliseconds from cache instead of paying the model again.
+MorrowCache is a local proxy for OpenAI-compatible chat APIs. Change your client's `baseURL` to it. When the same question comes back, in the same or different words, or an agent retries the same step, it answers from a local cache instead of paying for another model call. Everything else goes to your provider unchanged.
 
-* **Package & CLI:** `@kushalicious/jevcache` / `jevcache`
-* **Site:** [morrowcache.vercel.app](https://morrowcache.vercel.app)
-* **Agent Spec:** [morrowcache.vercel.app/llms.txt](https://morrowcache.vercel.app/llms.txt)
+- **Package and CLI:** `@kushalicious/jevcache` / `jevcache`
+- **Site:** [morrowcache.vercel.app](https://morrowcache.vercel.app)
+- **For agents:** [morrowcache.vercel.app/llms.txt](https://morrowcache.vercel.app/llms.txt)
 
 ---
 
-## Benchmark: Faster. Calibrated. Zero Tool Replay.
+## Benchmark
 
 <p align="center">
-  <img src="docs/benchmark-card.png" alt="MorrowCache 2.0 Benchmark: 6.7x Faster, 0.00 False Positives, Zero Tool Replay" width="100%" />
+  <img src="docs/benchmark-card.png" alt="Benchmark: 8.2x faster on a reworded hit (3,244 ms to 394 ms); 0.00 false-hit rate on one live run of 100 pairs versus 0.48 for word overlap; tool calls are never replayed" width="100%" />
 </p>
 
 ```text
-call 1  "Explain mutexes simply please"     →  MISS   ~3244ms   (calls the model, stores answer)
-call 2  "Please explain mutexes simply"     →  HIT     ~394ms   (same intent · 6.7× faster · saved $)
+call 1  "Explain mutexes simply please"   →  MISS  3,244 ms  (calls the model, stores the answer)
+call 2  "Please explain mutexes simply"   →  HIT     394 ms  (judge: same intent 0.93 · same reply)
 ```
 
-* **Latency Collapse (−88%):** Identical asks and paraphrases resolve locally in ~394ms.
-* **Calibrated Admit (0.00 FPR):** Tested on 103 tricky negation and entity traps (`results/eval.json`). While standard vector/Jaccard caches suffer a **~49% false-positive rate**, MorrowCache achieves **0.00**.
-* **Zero Tool Hallucination:** Final assistant text hits; `tool_calls` are **never stored or replayed**—guaranteeing tools always execute live.
+- **Faster:** in one verified run on a real app, a reworded question came back in 394 ms instead of 3,244 ms, about 8× faster, with the same cached reply.
+- **Careful:** on a live judge run of 100 labelled pairs, the false-hit rate was **0.00**, against **0.48** for a plain word-overlap cutoff. That's one run, not a guarantee. The offline suite in [`results/eval.json`](./results/eval.json) has 103 pairs, where word overlap scores 0.49. Re-run it with `LIVE=1 npm run eval`.
+- **Tools still run:** only final text is stored. A response with `tool_calls` is returned to you but never stored or replayed, so agent actions always really happen.
 
 ---
 
-## How It Works: The Arc of Intent
+## How it works
 
 <p align="center">
-  <img src="docs/architecture-arch.png" alt="MorrowCache Architecture: The Arc of Intent" width="100%" />
+  <img src="docs/architecture-arch.png" alt="Architecture: requests enter the proxy; a hit jumps over the model to the stored answer, a miss goes through the model; final text is stored, tool calls are returned but never stored" width="100%" />
 </p>
 
-MorrowCache sits locally on your machine between your coding agents (Cursor, Claude Code, Windsurf) and your LLM endpoints. Instead of calling expensive remote models for repeated turns or reworded questions, it routes requests through a two-tier decision arch:
+Every request takes one of two paths:
 
-1. **The Semantic Arc (Cache HIT ~394ms):**  
-   Rephrased user asks and agent job retries are matched against cached priors. The intent adjudicator (cloud Jev or local Kev/Laya) confirms calibrated same-intent and freshness—jumping cleanly over the remote model to return the stored answer instantly.
-2. **The Live Execution Channel (Model Invocation ~3244ms):**  
-   Novel prompts, cold misses, and live tool calls (`tool_calls`) pass straight through to the upstream provider. Final assistant text is admitted to the cache for future turns; tool calls are never cached. Fail-open ensures that if an adjudicator times out, your workflow is never interrupted.
+1. **Blue path (HIT).** The request matches a stored one exactly, or a judge model confirms the stored answer fully answers this new question. The stored answer comes back without calling your provider.
+2. **Pink path (MISS).** Anything new, anything the judge isn't sure about, or anything when the judge is unreachable goes to your provider as normal. If the reply is final text, it's stored for next time. If it's a tool call, it's returned and never stored.
 
 <p align="center">
-  <img src="docs/how-it-works.png" alt="How MorrowCache Works: 4-step pipeline" width="100%" />
+  <img src="docs/how-it-works.png" alt="Four behaviours: exact cache, intent adjudicator, agent turn cache, and refusals for freshness, tool calls and judge timeouts" width="100%" />
 </p>
 
-### System Architecture
-
-MorrowCache sits locally between your coding agents (Cursor, Claude Code, Windsurf) or application clients and your upstream LLM provider:
+### The request pipeline
 
 ```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ Coding Agents & LLM Clients                                                            │
-│ (Claude Code, Cursor, Windsurf, Vercel AI SDK, OpenAI SDK, LangChain, Ollama)          │
-└───────────────────────────────────────────┬────────────────────────────────────────────┘
-                                            │
-                             baseURL: http://127.0.0.1:8080/v1
-                                            ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ MorrowCache Proxy (localhost:8080)                                                     │
-│                                                                                        │
-│  [1] Request Guard & Freshness Policy                                                  │
-│      ├── Bypasses live/audio/logprobs/forced-tools                                     │
-│      └── Checks freshness TTL (rejects stale answers)                                  │
-│                                                                                        │
-│  [2] Exact SHA-256 Cache ─────────────────────────(Exact match)──────► [ HIT: ~400ms ] │
-│         │ (Miss / Paraphrase)                                                          │
-│         ▼                                                                              │
-│  [3] Candidate Shortlist (Hybrid Recency + Jaccard Fill)                               │
-│         │ (Top-K candidates)                                                           │
-│         ▼                                                                              │
-│  [4] Intent Adjudicator (Cloud Jev / Local Kev / Laya / System One)                    │
-│         ├── (Same Intent + Fresh) ───────────────────────────────────► [ HIT: ~400ms ] │
-│         └── (Different Intent / Error / Timeout)                                       │
-│                    │                                                                   │
-│                    ▼ (Fail-Open)                                                       │
-└────────────────────┼───────────────────────────────────────────────────────────────────┘
-                     │
-                     ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ Upstream Model Provider (OpenRouter / OpenAI / Anthropic / Local System One)           │
-│                                                                                        │
-│  • Computes full completion (~3200ms)                                                  │
-│  • Returns response to MorrowCache:                                                    │
-│      ├── Final Assistant Text  ──► Stored in Cache for subsequent HITs                 │
-│      └── Tool Calls (tool_calls) ──► Returned immediately; NEVER STORED / REPLAYED     │
-└────────────────────────────────────────────────────────────────────────────────────────┘
+  Your app or agent  (OpenAI SDK, LangChain, Vercel AI SDK, Cursor, …)
+          │  baseURL: http://127.0.0.1:8080/v1
+          ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ MorrowCache (local)                                                     │
+│                                                                         │
+│  1. Policy        live questions, forced tools, logprobs, n>1 → BYPASS  │
+│  2. Namespace     tenant + model + system prompt + tools + history      │
+│  3. Exact key     sha-256 of the cleaned request ────────────► HIT      │
+│  4. Shortlist     recent entries + word overlap, up to 5               │
+│  5. Judge         same intent and still fresh? ──────────────► HIT      │
+│                   unsure, error or timeout → continue (fails open)      │
+└─────────────────────────────────────┬───────────────────────────────────┘
+                                      ▼  MISS
+  Your provider  (OpenRouter, OpenAI, or any OpenAI-compatible API)
+          │
+          ├── final text   → returned, and stored for next time
+          └── tool_calls   → returned, never stored, never replayed
 ```
+
+Requests only match inside their own namespace. Different customers, models, system prompts, tools or conversation histories never share answers.
 
 ---
 
-## Core Innovations
-
-### 1. Propose ≠ Admit
-
-Most semantic caches rely solely on vector embeddings and cosine thresholds. In developer tasks, cosine similarity fails on subtle yet critical distinctions:
+## Why a judge, not similarity
 
 <p align="center">
-  <img src="docs/propose-admit.png" alt="Propose does not equal Admit" width="100%" />
+  <img src="docs/propose-admit.png" alt="Propose then admit: a shortlist proposes candidates, a judge admits only the same intent, or it misses" width="100%" />
 </p>
 
-| Approach | Negation / Entity Trap ("Explain mutex" vs "Explain semaphore") | False-Positive Rate |
-| :--- | :--- | :--- |
-| **Exact Hash Only** | Misses all paraphrases | `0.00` (blind to rephrasing) |
-| **Vector / Word Overlap (Jaccard @ 0.35)** | Treats shared words as match → **Wrong answer served** | **~0.48** (high risk) |
-| **MorrowCache (Propose + Intent Admit)** | Shortlist proposes; Adjudicator confirms exact intent | **0.00** (calibrated admit) |
+Most semantic caches serve a stored answer when two prompts look similar enough. But "enable X" and "disable X" look almost identical. MorrowCache uses similarity only to pick a few candidates. A judge model then has to say the stored answer fully answers the new question.
 
-> **Published benchmark:** On live Jev runs ($n=100$), false-positive rate was **0.00** vs baseline Jaccard **~0.48**. See [`results/eval.json`](./results/eval.json).
+| Approach | Rephrased question | "Explain mutexes" vs "Explain semaphores" | False-hit rate |
+| :--- | :--- | :--- | :--- |
+| Exact cache only | misses | misses (correct) | 0.00, but no paraphrase hits |
+| Word overlap at 0.35 | often hits | can serve the wrong answer | 0.48 (live run, n=100) |
+| **MorrowCache** (shortlist + judge) | hits when the judge agrees | misses | **0.00** (same live run) |
 
 ---
 
-### 2. Agent Turn Cache 2.0 (The Two Laws)
-
-AI coding agents frequently retry or continue loops where prior tool calls and questions repeat. MorrowCache 2.0 handles agent turns with two strict laws:
+## Agent Turn Cache (2.0)
 
 <p align="center">
-  <img src="docs/split-final-vs-tools.png" alt="Final text hits, tool calls never replay" width="100%" />
+  <img src="docs/split-final-vs-tools.png" alt="Final assistant text can hit; tool calls are never stored" width="100%" />
 </p>
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ Agent Turn Cache Mechanics                                                             │
-├────────────────────────────────────────────────┬───────────────────────────────────────┤
-│ LAW 1: Final Assistant Text                    │ LAW 2: Tool Calls (tool_calls)        │
-├────────────────────────────────────────────────┼───────────────────────────────────────┤
-│ • Same prior conversation context              │ • Agent requests tool execution       │
-│ • Paraphrased or identical final ask           │ • Tool outputs must always be live    │
-│ • Result: CACHE HIT (fast, $0 cost)            │ • Result: ALWAYS CALL UPSTREAM        │
-│ • Subsequent streaming of final answer can HIT │ • NEVER STORED · NEVER REPLAYED       │
-└────────────────────────────────────────────────┴───────────────────────────────────────┘
-```
+Agents retry the same step often. MorrowCache 2.0 reuses the final answer when the earlier conversation is identical and the latest ask means the same thing. It never reuses a tool call.
 
-| Scenario | Behavior |
+| Situation | Result |
 | --- | --- |
-| Same prior + paraphrased last user message | **HIT** (`turn_exact` or `turn_jev`) |
-| Different tool history | Intent HIT will **not** cross mismatched priors |
-| `X-Jevcache-Job-Id` | Optional job label; does not cross priors unless `JOB_CROSS_PRIOR=on` |
-| Stream of a stored final answer | **HIT** as SSE (`data: [DONE]`). First stream is still a MISS |
-| Model returns `tool_calls` | **MISS** (reason: `tool_calls`), payload never stored |
-| `TURN_CACHE=off` | 1.x legacy behavior: stream, tools schema, and tool history bypass |
+| Same earlier conversation + reworded last message | **HIT** (`turn_exact` or `turn_jev`) |
+| Different tool history | No intent hit across different histories |
+| `X-Jevcache-Job-Id` header | Labels a job. Doesn't match across histories unless `JOB_CROSS_PRIOR=on` |
+| Streaming request for an answer already stored | **HIT**, sent as a stream. The first stream is still a MISS |
+| Model replies with `tool_calls` | **MISS** (reason `tool_calls`). Returned, never stored |
+| `TURN_CACHE=off` | 1.x behaviour: streams, tools and tool history bypass the cache |
 
 ---
 
-## Adjudicator Backends
+## Judge backends
 
-Run in the cloud via OpenRouter, or run completely offline on your local machine:
+Use the cloud judge, or run one locally with no OpenRouter key.
 
-| Mode | Env | Needs OpenRouter for Admit? | Description |
+| Judge | Set | OpenRouter key needed? | Notes |
 | :--- | :--- | :---: | :--- |
-| **Jev** *(default)* | *(omit `ADJUDICATOR`)* | **Yes** (`OPENROUTER_API_KEY`) | TypeSafe Jev via OpenRouter Decisions |
-| **Kev** *(local)* | `ADJUDICATOR=kev` | **No** (Localhost) | Default `http://127.0.0.1:8008`, model `kev-latest` |
-| **Laya** *(local)* | `ADJUDICATOR=laya` | **No** (Localhost) | Default `http://127.0.0.1:8000`, model `laya-latest` |
-| **Laya MLX** | `ADJUDICATOR=laya-mlx` | **No** (Localhost) | Local Apple Silicon MLX backend |
-| **Any System One** | `ADJUDICATOR=systemone` | **No** | Point to any System One compatible server |
-| **None** *(exact-only)* | `ADJUDICATOR=none` | **No** | Strict SHA-256 matching only |
+| **Jev** (default) | leave `ADJUDICATOR` unset | yes, `OPENROUTER_API_KEY` | TypeSafe Jev via OpenRouter Decisions |
+| **Kev** (local) | `ADJUDICATOR=kev` | no | Default `http://127.0.0.1:8008`, model `kev-latest` |
+| **Laya** (local) | `ADJUDICATOR=laya` | no | Default `http://127.0.0.1:8000`, model `laya-latest` |
+| **Laya MLX** | `ADJUDICATOR=laya-mlx` | no | Local, Apple Silicon |
+| **Any System One server** | `ADJUDICATOR=systemone` | no | Also set `ADJUDICATOR_URL` and `ADJUDICATOR_MODEL` |
+| **None** (exact only) | `ADJUDICATOR=none` | no | Exact matches only; reworded questions miss |
 
 ```bash
-# Run with local Kev (zero cloud key needed for semantic admits)
+# Local Kev: paraphrase hits without a cloud key
 ADJUDICATOR=kev npx @kushalicious/jevcache@latest start
-
-# Run with local Laya
-ADJUDICATOR=laya npx @kushalicious/jevcache@latest start
 ```
+
+Local judges are tuned by whoever runs them, so their accuracy can differ from Jev's.
 
 ---
 
-## 30-Second Quickstart
-
-Try it right now in your terminal:
+## 30-second quickstart
 
 ```bash
 npx @kushalicious/jevcache@latest start --demo
 ```
 
 <p align="center">
-  <img src="docs/terminal-demo.png" alt="MorrowCache start --demo live verification" width="100%" />
+  <img src="docs/terminal-demo.png" alt="start --demo output: MISS in 3244 ms, then HIT (jev) in 394 ms" width="100%" />
 </p>
 
-This launches the proxy, tests a live **MISS → HIT**, and prints real latency collapse:
+This starts the proxy and makes two calls: a MISS, then a reworded HIT. It needs Node 22.5+ and an upstream key; it asks for anything missing.
 
-```
-[jevcache] MISS  Explain mutexes simply please  (3244ms)
-[jevcache] HIT   Please explain mutexes simply  (394ms, intent: 0.94)
-```
-
-| Service | Address |
+| What | Where |
 | --- | --- |
-| **Proxy Endpoint** | `http://127.0.0.1:8080/v1` |
-| **Web Dashboard & Stats** | [http://127.0.0.1:8080/stats](http://127.0.0.1:8080/stats) (`jevcache open`) |
-| **npm Package** | [`@kushalicious/jevcache`](https://www.npmjs.com/package/@kushalicious/jevcache) |
-| **Docker Image** | `ghcr.io/kushals256/jevcache:latest` |
+| Proxy | `http://127.0.0.1:8080/v1` |
+| Stats dashboard | [http://127.0.0.1:8080/stats](http://127.0.0.1:8080/stats) (`jevcache open`) |
+| npm | [`@kushalicious/jevcache`](https://www.npmjs.com/package/@kushalicious/jevcache) |
+| Docker | `ghcr.io/kushals256/jevcache:latest` |
 
 ---
 
@@ -337,9 +292,9 @@ docker run --rm -p 8080:8080 \
 
 ## Verification & Honesty
 
-- **Honest Metrics:** On live Jev runs ($n=100$), false-positive rate was **0.00** vs Jaccard@0.35 baseline **~0.48**. Re-run tests anytime with `npm run eval` or `LIVE=1 npm run eval`.
+- **Measured, not promised:** one live Jev run (n=100) had a 0.00 false-hit rate against 0.48 for word overlap at 0.35. It is one run, not a guarantee. `npm run eval` runs the offline suite; `LIVE=1 npm run eval` re-runs the judge.
 - **Zero Native SQLite Compiles:** Powered by Node.js built-in `node:sqlite` (Node ≥ 22.5).
-- **Fail-Open Guarantee:** If an adjudicator experiences high latency, outage, or errors, MorrowCache passes requests directly to your upstream LLM unhindered.
+- **Fails open:** if the judge times out, errors or is misconfigured, the request goes to your provider as normal.
 
 ---
 
