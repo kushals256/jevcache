@@ -89,6 +89,7 @@ const sameAs = [
   NPM_URL,
   "https://github.com/kushals256/jevcache/pkgs/container/jevcache",
   "https://www.producthunt.com/products/morrowcache",
+  "https://sourceforge.net/projects/morrowcache/",
 ]
 
 function jsonLdFor(route) {
