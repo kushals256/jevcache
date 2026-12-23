@@ -94,6 +94,10 @@ function Setup() {
 export default function Home() {
   const page = useRef<HTMLElement>(null)
   useEffect(() => {
+    // Search engines and link previews read the long title in the HTML. A browser tab only has room for the name.
+    document.title = "morrowcache"
+  }, [])
+  useEffect(() => {
     let stop: (() => void) | undefined
     let left = false
     // The scene is its own download, so the words never wait for it.

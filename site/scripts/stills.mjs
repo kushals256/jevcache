@@ -3,6 +3,7 @@
  *   public/world/*.png   shown before the live scene is ready, and to people who prefer less motion
  *   public/og.png        the picture other sites show when someone shares a link
  *   public/logo.png      favicon.svg as a picture, for phone home screens
+ *   public/favicon.ico   the same, small, for browsers and search engines that don't read SVG icons
  *
  * Run it after changing the logo or anything in src/world:  node scripts/stills.mjs
  * It needs Chrome and Playwright. The site doesn't, so install that yourself:  npm i --no-save playwright
@@ -128,10 +129,43 @@ await page.screenshot({ path: join(root, "public/og.png") })
 
 console.log("og.png")
 
-await page.setViewportSize({ width: 512, height: 512 })
-await page.setContent(`<style>* { margin: 0 } svg { display: block; width: 512px }</style>${readFileSync(join(root, "public/favicon.svg"), "utf8")}`)
-await page.screenshot({ path: join(root, "public/logo.png"), omitBackground: true })
+// ---- icons. Drawn on a canvas: Chrome's transparent screenshots repeat the bottom of the tile.
+const tile = readFileSync(join(root, "public/favicon.svg"), "utf8")
+const icon = async (size) => {
+  const url = await page.evaluate(
+    async ([svg, size]) => {
+      const img = new Image()
+      img.src = `data:image/svg+xml,${encodeURIComponent(svg.replace("<svg ", `<svg width="${size}" height="${size}" `))}`
+      await img.decode()
+      const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size })
+      canvas.getContext("2d").drawImage(img, 0, 0, size, size)
+      return canvas.toDataURL("image/png")
+    },
+    [tile, size],
+  )
+  return Buffer.from(url.split(",")[1], "base64")
+}
+writeFileSync(join(root, "public/logo.png"), await icon(512))
 console.log("logo.png")
+
+const sizes = [16, 32, 48]
+const small = await Promise.all(sizes.map(icon))
+const list = Buffer.alloc(6 + 16 * sizes.length)
+list.writeUInt16LE(1, 2) // an icon file
+list.writeUInt16LE(sizes.length, 4)
+let at = list.length
+sizes.forEach((size, i) => {
+  const entry = 6 + 16 * i
+  list.writeUInt8(size, entry)
+  list.writeUInt8(size, entry + 1)
+  list.writeUInt16LE(1, entry + 4)
+  list.writeUInt16LE(32, entry + 6)
+  list.writeUInt32LE(small[i].length, entry + 8)
+  list.writeUInt32LE(at, entry + 12)
+  at += small[i].length
+})
+writeFileSync(join(root, "public/favicon.ico"), Buffer.concat([list, ...small]))
+console.log("favicon.ico")
 
 await browser.close()
 await server.close()
