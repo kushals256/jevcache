@@ -1,61 +1,53 @@
-import { A, Article, H2, P, Table, UL } from "@/components/Article"
+import { Article, H2, Table } from "@/components/Article"
 
 export default function GatewayCaches() {
   return (
     <Article
-      eyebrow="Compare"
-      title="MorrowCache vs gateway caches: Helicone, Portkey, Cloudflare, Bifrost"
-      updated="2026-11-04"
-      back={{ to: "/compare", label: "All comparisons" }}
-      lede={
-        <p>
-          Most AI gateways include a response cache. Several are exact-match only; the semantic ones use a cosine
-          threshold and some sit behind enterprise plans. Here is what each one documents, and where a dedicated
-          cache fits.
-        </p>
-      }
+      title="MorrowCache vs the cache in your gateway"
+      updated="2026-12-23"
+      up
+      lede="Most AI gateways can cache responses. Helicone and Cloudflare reuse only identical requests. Portkey, Bifrost and Kong can also match by similarity, some of them on enterprise plans. This is what their documentation says."
       sources={[
         { label: "Helicone docs: caching", href: "https://docs.helicone.ai/features/advanced-usage/caching" },
-        { label: "Portkey docs: simple and semantic cache", href: "https://portkey.ai/docs/product/ai-gateway/cache-simple-and-semantic" },
         { label: "Cloudflare AI Gateway docs: caching", href: "https://developers.cloudflare.com/ai-gateway/features/caching/" },
+        { label: "Portkey docs: simple and semantic cache", href: "https://portkey.ai/docs/product/ai-gateway/cache-simple-and-semantic" },
         { label: "Bifrost docs: semantic caching", href: "https://docs.getbifrost.ai/features/semantic-caching" },
         { label: "Kong docs: AI Semantic Cache plugin", href: "https://developer.konghq.com/plugins/ai-semantic-cache/" },
-        { label: "TensorZero docs: inference caching", href: "https://tensorzero.com/docs/gateway/guides/inference-caching" },
       ]}
     >
-      <H2 id="table">What each gateway&rsquo;s cache does</H2>
+      <H2 id="table">What each one can match</H2>
       <Table
-        head={["Gateway", "Match type", "Notes from the docs"]}
+        label="Caching in five gateways and MorrowCache"
+        head={["Gateway", "Matches", "Worth knowing"]}
         rows={[
-          ["Helicone", "Exact only", "Opt in with Helicone-Cache-Enabled. TTL defaults to 7 days. Buckets can hold up to 20 responses, picked at random."],
-          ["Cloudflare AI Gateway", "Exact only", "SHA-256 of provider, endpoint, model, auth and body. Off by default. Semantic search listed as planned."],
-          ["Portkey", "Exact; semantic on select Enterprise plans", "Semantic uses cosine similarity, default 0.95, after an exact miss. Ignores the system prompt; limited to 4 messages and 8,191 tokens."],
-          ["Bifrost", "Exact, then semantic", "Cosine default 0.8, TTL 5 minutes, needs a vector store and a cache key header. Skips conversations over 3 messages and tool-call responses by default."],
-          ["Kong AI Gateway", "Semantic (Enterprise plugin)", "Redis, Valkey or pgvector. Embeds the last N messages; can stream cached responses."],
-          ["TensorZero", "Exact only", "Stored in ClickHouse; default mode is write-only."],
-          ["MorrowCache", "Exact, then judged intent", "LLM judge admits; same-prior turn cache for agents; tool-call responses never stored; freshness refusals."],
+          ["Helicone", "Identical requests", "Turned on with a header. Keeps answers for 7 days by default. Can save up to 20 answers per question and return one at random"],
+          ["Cloudflare AI Gateway", "Identical requests", "Off by default. Semantic matching is planned"],
+          ["Portkey", "Identical requests. Similar ones on select Enterprise plans", "Cut-off of 0.95 by default. The semantic cache ignores the system prompt and handles up to 4 messages"],
+          ["Bifrost", "Identical requests, then similar ones", "Cut-off of 0.8 and a life of 5 minutes by default. Needs a vector store and a cache key. Skips long conversations and tool calls"],
+          ["Kong AI Gateway", "Similar requests, on the Enterprise plan", "Needs Redis, Valkey or Postgres with pgvector"],
+          ["MorrowCache", "Identical requests, then ones a judge model agrees mean the same", "Free, on your machine. Never replays tool calls"],
         ]}
       />
 
-      <H2 id="exact-is-fine">When an exact gateway cache is enough</H2>
-      <P>
-        Exact caches cannot return a wrong answer for a different question, which is why Helicone, Cloudflare and
-        TensorZero stop there. If your prompts are generated from templates and repeat byte for byte, use the cache
-        your gateway already has. A semantic layer only pays off when the same question arrives in different words,
-        which is common with people typing and with agents retrying.
-      </P>
+      <H2 id="enough">When your gateway’s cache is enough</H2>
+      <p>
+        A cache that matches only identical requests can’t answer the wrong question. If templates or scripts write your
+        prompts, they repeat exactly, and the cache you already have will catch them. Matching by meaning pays off when
+        people type, or when an agent words the same request differently each time.
+      </p>
 
       <H2 id="fit">Where MorrowCache fits</H2>
-      <UL>
-        <li>In front of a gateway: set MorrowCache&rsquo;s UPSTREAM_BASE_URL to the gateway&rsquo;s OpenAI-compatible endpoint.</li>
-        <li>Without a gateway: point your client straight at MorrowCache and let it call OpenRouter, OpenAI or a local model.</li>
-        <li>Free and local: no plan tier, and the judge can run on your machine.</li>
-      </UL>
-      <P>
-        MorrowCache is not a gateway. It has no provider routing, budgets or dashboards beyond its <code>/stats</code>{" "}
-        page, and it handles Chat Completions only. See <A href="/compare/litellm-cache">LiteLLM</A> for a gateway
-        comparison with configuration.
-      </P>
+      <ul>
+        <li>
+          In front of your gateway. Set <code>UPSTREAM_BASE_URL</code> to the gateway’s OpenAI-compatible address, and
+          only the questions MorrowCache can’t answer reach it.
+        </li>
+        <li>On its own, if you don’t need a gateway. It can call OpenRouter, OpenAI or a model on your machine directly.</li>
+      </ul>
+      <p>
+        MorrowCache isn’t a gateway. It has no provider routing, budgets or team dashboards, and it handles Chat
+        Completions only. If you want those as well, see <a href="/compare/litellm-cache">how it works with LiteLLM</a>.
+      </p>
     </Article>
   )
 }

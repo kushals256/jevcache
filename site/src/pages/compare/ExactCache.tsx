@@ -1,25 +1,25 @@
-import { ComparePage } from "./ComparePage"
+import { Versus } from "@/components/Versus"
 
 export default function ExactCache() {
   return (
-    <ComparePage
-      slug="exact-cache"
-      eyebrow="Exact bytes"
-      title="vs exact-only cache"
-      lede="Cache only when the request bytes match. Safe, narrow, and blind to “please explain mutexes.”"
-      wins={
-        <p>
-          Paraphrases can HIT via intent adjudication instead of missing every time. Morrow still keeps an exact path
-          for identical bytes, same-intent sits on top, fail-open if the judge fails.
-        </p>
-      }
-      loses={
-        <p>
-          Exact-only has a simpler threat model: no adjudicator, fewer ways to be wrong. If traffic is already
-          normalized to identical prompts, exact is enough and cheaper to reason about.
-        </p>
-      }
-      take="Identical prompts: exact is enough. Rephrased prompts: Morrow adds same-intent hits."
+    <Versus
+      path="/compare/exact-cache"
+      title="MorrowCache or an exact cache"
+      lede="An exact cache reuses an answer only when the request is identical. It can’t confuse two questions, and it pays again for every rewording."
+      ours={[
+        "It includes an exact cache and checks that first. A word-for-word repeat never waits for the judge.",
+        "“Will I be charged a fee to cancel?” and “Is there a cancellation fee?” are two questions to an exact cache. The judge sees one.",
+        "It knows that some answers expire. Live prices and scores are never reused, and answers about the weather or the news last 15 minutes.",
+      ]}
+      theirsTitle="Why use an exact cache"
+      theirs={[
+        "There is no judge to run, pay for or doubt. An identical request gets an identical answer.",
+        "If your prompts come from templates, they already repeat exactly, and that is all you need.",
+        <>
+          Many gateways have one built in. You can also run MorrowCache this way, with <code>ADJUDICATOR=none</code>.
+        </>,
+      ]}
+      pick="If software writes your prompts, use an exact cache. If people write them, the wording changes every time."
     />
   )
 }

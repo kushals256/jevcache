@@ -1,32 +1,34 @@
-# React + TypeScript + Vite
+# morrowcache.vercel.app
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The product site for [MorrowCache](../README.md). React and Vite, prerendered to plain HTML, with one hand-written
+stylesheet and no UI libraries.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run lint
+npm run build    # writes dist/, with every page as finished HTML
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Where things are
+
+| Path | What it holds |
+| --- | --- |
+| `src/pages/` | One file per page. `src/pages.ts` maps addresses to files |
+| `src/content/` | Questions, comparisons, links and the setup prompt, as plain data |
+| `src/seo/routes.ts` | Title, description and date of every page |
+| `src/world/` | Everything drawn in pixels. The flight on the home page (`path`, `shader`, `renderer`, `flight`), the picture above the four checks (`board`), the color that fills buttons (`flood`) and the game on the 404 page |
+| `src/site.css` | All styling |
+| `scripts/write-routes.mjs` | Runs in the build. Prerenders pages, adds structured data, writes the sitemap |
+| `scripts/stills.mjs` | Redraws the still pictures of the scene, the link preview and the phone icon |
+| `api/stats.js` | GitHub stars and npm downloads, cached on the server |
+
+## Good to know
+
+- **Add a page:** create it in `src/pages/`, then add it to `src/pages.ts` and `src/seo/routes.ts`. The build stops if
+  one of them is missing.
+- **After changing anything in `src/world/`** run `node scripts/stills.mjs`. People who prefer reduced motion, and
+  browsers without WebGL 2, get those pictures instead of the live scene. It needs Chrome and Playwright.
+- **Numbers and claims** come from recorded runs, which the benchmark page describes. Don't add one without a run behind it.
+- `src/content/agentPrompt.ts` must match the prompt in [AGENT_SETUP.md](../AGENT_SETUP.md).
+- `node scripts/indexnow.mjs` tells search engines about new or changed pages after a release.

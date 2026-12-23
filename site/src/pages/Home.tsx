@@ -1,422 +1,266 @@
-import { useState } from "react"
-import { ArrowUpRight, Check, Copy } from "lucide-react"
-import { Link } from "react-router-dom"
-import { HeroField } from "@/components/landing/HeroField"
-import { HeroWord } from "@/components/landing/HeroWord"
-import { HowSteps } from "@/components/landing/HowSteps"
-import { Mosaic } from "@/components/landing/Mosaic"
-import { RequestWindow } from "@/components/landing/RequestWindow"
-import { ReplayDemo } from "@/components/landing/ReplayDemo"
-import { ScrubText } from "@/components/landing/ScrubText"
-import { DitherEdge } from "@/components/landing/DitherEdge"
-import { PixelWake } from "@/components/landing/PixelWake"
-import { CountUp } from "@/components/CountUp"
-import { SetupPromptButton } from "@/components/SetupPromptButton"
-import { AGENT_PROMPT, BASE_URL_SNIPPET, INSTALL } from "@/content/agentPrompt"
-import { useStats } from "@/hooks/useStats"
-import { HOME_FAQ as FAQ } from "@/content/faq"
-import { cn } from "@/lib/utils"
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
+import { Checks } from "@/components/Checks"
+import { Closing } from "@/components/Closing"
+import { CopyLine, CopyPrompt } from "@/components/Copy"
+import { Faq } from "@/components/Faq"
+import { HeroWord } from "@/components/HeroWord"
+import { Icon, type IconName } from "@/components/Icon"
+import { Meaning } from "@/components/Meaning"
+import { Stack } from "@/components/Stack"
+import { Stats } from "@/components/Stats"
+import { BASE_URL_SNIPPET, INSTALL } from "@/content/agentPrompt"
+import { GITHUB } from "@/content/links"
+import { BEATS, type Beat, FLIGHT } from "@/world/path"
 
-type CopyKind = "prompt" | "install" | "base"
+/** A caption sits in the page at the point of the flight it belongs to, and stays put while it can be read. */
+function Caption({ at, children }: { at: Beat; children: ReactNode }) {
+  const [from, to] = BEATS[at]
+  const start = Math.max(0, from - 0.05)
+  return (
+    <section className={`beat ${at}`} data-beat={at} style={{ "--from": start, "--long": to - start + 1.2 } as CSSProperties}>
+      <div className="say">{children}</div>
+    </section>
+  )
+}
 
-const UNIT_TESTS = 89
-const GITHUB = "https://github.com/kushals256/jevcache"
-
-const CONTRAST = [
+const FIT: { title: string; items: [IconName, string, string][] }[] = [
   {
-    title: "Exact cache misses rephrases",
-    note: "Safe, but blind to wording. Every rephrase pays the model again.",
-    rows: [
-      { label: "Request 1", text: "explain mutexes" },
-      { label: "Request 2", text: "please explain mutexes" },
+    title: "Worth it for",
+    items: [
+      ["chat", "Support bots and help pages", "People ask the same things in their own words."],
+      ["again", "Agents", "They retry steps and run the same jobs again."],
+      ["list", "Tests, evals and demos", "They send the same prompts all day."],
     ],
-    check: "Hashes differ",
-    header: "X-Jevcache: MISS",
-    tone: "miss" as const,
   },
   {
-    title: "Word overlap serves wrong answers",
-    note: "Fast and noisy. Offline Jaccard@0.35 false-positive rate: 0.49 (n=103).",
-    rows: [
-      { label: "Asked", text: "latest node release?" },
-      { label: "Matched on shared words", text: "node release notes" },
+    title: "Not worth it for",
+    items: [
+      ["fresh", "Questions that never repeat", "With nothing to reuse, it only adds a stop on the way."],
+      ["person", "Answers for one person only", "A balance or an order status shouldn’t be reused."],
+      ["servers", "Several servers sharing one cache", "MorrowCache is one program with one file."],
     ],
-    check: "Shared words, different question",
-    header: "Wrong hit",
-    tone: "miss" as const,
-  },
-  {
-    title: "MorrowCache checks the intent",
-    note: "A judge admits same intent. Freshness refuses. Unsure means miss.",
-    rows: [
-      { label: "Request 1", text: "Explain mutexes simply please" },
-      { label: "Request 2", text: "Please explain mutexes simply" },
-    ],
-    check: "Same intent, 0.94",
-    header: "X-Jevcache: HIT",
-    tone: "hit" as const,
   },
 ]
 
-const UPSTREAMS = ["OpenAI", "OpenRouter", "Cursor", "Claude*", "Local OpenAI-compat"]
-const JUDGES = ["Jev (cloud)", "Kev (local)", "Laya (local)", "Laya MLX", "Any System One"]
+const AGENT_DOES = [
+  "Installs MorrowCache and starts it",
+  "Points your app at it",
+  "Asks one question two ways, so you see it work",
+  "Keeps your keys in your own .env file",
+]
+const YOURSELF = [
+  { title: "Start it", text: "The first run asks for your OpenRouter key.", code: INSTALL },
+  { title: "Point your app at it", text: "This one line is all that changes in your code.", code: BASE_URL_SNIPPET },
+  { title: "See it work", text: "It asks one question two ways and shows which answers were reused.", code: `${INSTALL} verify` },
+]
+
+/** The two ways to set it up, side by side. Once the prompt is copied, the agent's list ticks itself off. */
+function Setup() {
+  const [run, setRun] = useState(0)
+  return (
+    <div className="ways">
+      <div data-ground="blue">
+        <h3>Let your coding agent do it</h3>
+        <p>Paste one prompt into Claude Code, Codex or Cursor. It runs every command for you.</p>
+        <CopyPrompt onCopied={() => setRun((n) => n + 1)} />
+        <ul className="does-it" key={run} data-run={run > 0}>
+          {AGENT_DOES.map((step, i) => (
+            <li key={step} style={{ "--turn": i } as CSSProperties}>
+              <Icon name="check" size={3} />
+              {step}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="frame">
+        <div>
+          <h3>Or start it yourself</h3>
+          <p>You need Node 22.5 or newer.</p>
+        </div>
+        <ol>
+          {YOURSELF.map(({ title, text, code }) => (
+            <li key={title}>
+              <b>{title}</b>
+              <p>{text}</p>
+              <CopyLine text={code} wide />
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  )
+}
 
 export default function Home() {
-  const { stars, downloads } = useStats()
-  const [copied, setCopied] = useState<CopyKind | null>(null)
-  const [openFaq, setOpenFaq] = useState<number | null>(0)
-
-  const copyText = async (kind: CopyKind, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(kind)
-      window.setTimeout(() => setCopied((c) => (c === kind ? null : c)), 1600)
-    } catch {
-      /* leave the label unchanged */
+  const page = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let stop: (() => void) | undefined
+    let left = false
+    // The scene is its own download, so the words never wait for it.
+    void import("@/world/flight").then(({ startFlight }) => {
+      if (!left) stop = startFlight(page.current!)
+    })
+    return () => {
+      left = true
+      stop?.()
     }
-  }
+  }, [])
 
   return (
-    <main id="top" className="relative z-10 text-bone">
-      <span className="sr-only" aria-live="polite">
-        {copied === "prompt"
-          ? "Agent setup prompt copied"
-          : copied === "install"
-            ? "Install command copied"
-            : copied === "base"
-              ? "Base URL copied"
-              : ""}
-      </span>
+    <main className="home" id="top" ref={page}>
+      <div className="backdrop" aria-hidden="true">
+        <div className="sky">
+          <picture>
+            <source media="(orientation: portrait)" srcSet="/world/hero-tall.png" />
+            <img className="still" src="/world/hero.png" alt="" width={720} height={300} fetchPriority="high" />
+          </picture>
+          <canvas />
+        </div>
+      </div>
 
-      {/* ───── Hero ───── */}
-      <section className="relative -mt-[calc(3.75rem+env(safe-area-inset-top,0px))] flex min-h-[100svh] flex-col overflow-hidden">
-        <HeroField className="absolute inset-0 size-full" trail />
-        <PixelWake className="absolute inset-0" tone="dark" region="sides" />
-        <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 pb-32 pt-36 text-center sm:px-6">
-          <a
-            href={`${GITHUB}/releases`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rise group inline-flex items-center gap-2 border border-line-strong bg-ink/70 py-1 pl-1 pr-3 font-mono text-xs text-body no-underline backdrop-blur-sm transition-colors hover:border-hit/60"
-          >
-            <span className="bg-hit px-1.5 py-0.5 text-[10px] font-medium text-ink">2.0</span>
-            Agent Turn Cache is live
-            <ArrowUpRight className="size-3.5 text-muted transition-transform group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-hit" />
-          </a>
-
-          <h1 className="h-display rise mt-12 text-[clamp(1.9rem,8.2vw,5.25rem)] leading-[1.15] [animation-delay:80ms]">
-            Skip the model
-            <span className="block whitespace-nowrap">when the question is</span>
-            <HeroWord />
+      <div className="flight" style={{ "--long": FLIGHT + 1 } as CSSProperties}>
+        <Caption at="hero">
+          {/* Screen readers get the whole sentence at once, without the typing. */}
+          <h1 aria-label="Skip the model when the question is rephrased, retried or the same">
+            <span>Skip the model</span> <span>when the question</span>{" "}
+            <span>
+              is <HeroWord />
+            </span>
           </h1>
-
-          <p className="rise mx-auto mt-12 max-w-xl text-pretty text-base leading-relaxed text-body [animation-delay:160ms] sm:text-lg">
-            A local OpenAI-compatible proxy. When a request means the same thing, or your agent retries the same
-            job, MorrowCache returns the stored final answer. Tool calls never replay.
+          <p>
+            MorrowCache is a small program that sits between your app and its AI model. When a question comes back, even
+            in different words, it returns the answer you already paid for instead of calling the model again.
           </p>
-
-          <div className="rise mt-12 flex w-full flex-col items-stretch justify-center gap-3 [animation-delay:240ms] sm:w-auto sm:flex-row sm:items-center">
-            <SetupPromptButton copied={copied === "prompt"} onClick={() => void copyText("prompt", AGENT_PROMPT)} />
-            <button
-              type="button"
-              onClick={() => void copyText("install", INSTALL)}
-              className="group flex h-12 min-w-0 items-center gap-3 border border-line-strong bg-ink/80 pl-4 pr-1.5 font-mono text-[13px] text-body backdrop-blur-sm transition-colors hover:border-bone/60"
-              aria-label="Copy install command"
-            >
-              <span className="text-hit">$</span>
-              <span className="truncate">{INSTALL}</span>
-              <span className="grid size-9 shrink-0 place-items-center bg-elevated text-muted transition-colors group-hover:text-bone">
-                {copied === "install" ? <Check className="size-4 text-hit" /> : <Copy className="size-4" />}
-              </span>
-            </button>
+          <div className="row">
+            <CopyPrompt />
+            <CopyLine />
           </div>
-          <p className="rise mt-6 font-mono text-xs text-muted [animation-delay:300ms]">
-            No account. Keys stay in .env.{" "}
-            <Link to="/agent-setup" className="text-bone underline decoration-line-strong underline-offset-4 hover:decoration-hit">
-              Full guide
-            </Link>
+          <Stats />
+          <p className="cue">Scroll to see how it works</p>
+        </Caption>
+        <Caption at="gate">
+          <h2>This gate is MorrowCache.</h2>
+          <p>It runs on your own machine. Your app sends every question here first.</p>
+        </Caption>
+        <Caption at="trip">
+          <h2>A new question goes on to the model.</h2>
+          <p>
+            MorrowCache looks through the answers it has saved. Nothing fits yet, so it sends the question to the model:
+            the tower ahead.
           </p>
-        </div>
+        </Caption>
+        <Caption at="paid">
+          <h2>You pay for the whole trip.</h2>
+          <p>
+            The model charges for everything it reads and writes, and your customer waits. On the way back, MorrowCache
+            keeps a copy of the answer.
+          </p>
+        </Caption>
+        <Caption at="again">
+          <h2>Then the question comes back, reworded.</h2>
+          <p>
+            An ordinary cache only looks for the exact same text. It finds no match, so you pay for the same trip twice.
+          </p>
+        </Caption>
+        <Caption at="here">
+          <h2>This time, the answer is already here.</h2>
+          <p>
+            A small, fast judge model reads both questions and decides they mean the same thing. The saved answer goes
+            out. The big model is never called.
+          </p>
+        </Caption>
+        <Caption at="back">
+          <h2>Back in half a second.</h2>
+          <p>Your customer barely waits, and you don’t pay for the same answer twice.</p>
+        </Caption>
+      </div>
 
-        <dl className="relative z-10 mx-auto grid w-full max-w-5xl grid-cols-2 border-x border-t border-line bg-ink/85 backdrop-blur-md sm:grid-cols-4">
-          {[
-            { label: "GitHub stars", value: stars, link: GITHUB },
-            { label: "npm downloads, all time", value: downloads },
-            { label: "Tests in repo", value: UNIT_TESTS },
-            { label: "Miss vs hit, in ms", text: "2817 → 423" },
-          ].map((m, i) => (
-            <div
-              key={m.label}
-              className={cn("border-line px-5 py-5 text-left", i % 2 === 0 && "border-r", i < 2 && "border-b sm:border-b-0", i === 1 && "sm:border-r", i === 2 && "sm:border-r")}
-            >
-              <dt className="font-mono text-[11px] text-muted">{m.label}</dt>
-              <dd className="h-display mt-2 text-3xl tabular-nums text-bone sm:text-4xl">
-                {"text" in m ? m.text : <CountUp value={m.value!} />}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* ───── Problem ───── */}
-      <section id="problem" className="section-anchor border-t border-line px-4 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto max-w-6xl">
-          <p className="eyebrow">The bill</p>
-          <ScrubText
-            className="h-display mt-8 max-w-5xl text-[clamp(2rem,5.2vw,4.6rem)]"
-            text="Your agents ask the *same* *thing* in different words, retry the *same* *job,* and pay the model every single time."
-          />
-
-          <div className="mt-20 grid gap-12 md:grid-cols-3 md:gap-6">
-            {CONTRAST.map((c, i) => {
-              return (
-                <div key={c.title}>
-                  <RequestWindow rows={c.rows} check={c.check} header={c.header} tone={c.tone} />
-                  <p className="mt-8 font-mono text-sm text-muted">{String(i + 1).padStart(2, "0")}</p>
-                  <h3 className="mt-3 text-lg font-medium text-bone">{c.title}</h3>
-                  <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-muted">{c.note}</p>
-                </div>
-              )
-            })}
+      <div className="reading">
+        <section id="how" data-ground="blue">
+          <div className="in">
+            <h2>Four checks between your agent and the bill.</h2>
+            <p className="lede">
+              The first three answer from what you’ve already paid for. The last one lets a question through when an old
+              answer would be wrong.
+            </p>
+            <Checks />
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ───── Replay ───── */}
-      <section id="benchmark" className="section-anchor border-t border-line px-4 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto max-w-6xl">
-          <div className="grid items-end gap-6 md:grid-cols-[1fr_auto]">
-            <div>
-              <p className="eyebrow">Replay</p>
-              <h2 className="h-display mt-6 max-w-3xl text-[clamp(2.25rem,5vw,4rem)]">
-                Watch a paraphrase skip the model.
-              </h2>
-            </div>
-            <p className="max-w-xs text-sm leading-relaxed text-muted">
-              The first ask pays the full round trip. The rephrase is judged, admitted and served from the cache.
-              The model never hears about it.
+        <section id="meaning" data-ground="blue">
+          <span id="problem" />
+          <span id="benchmark" />
+          <div className="in">
+            <h2>It reads the meaning, not the words.</h2>
+            <p className="lede">
+              Most caches that match reworded questions compare how alike they look. MorrowCache has a small judge model
+              read both.
+            </p>
+            <Meaning />
+            <p className="more">
+              When the judge isn’t sure, the question goes to the model.{" "}
+              <a href="/benchmark">See every number and how it was measured</a>
             </p>
           </div>
-          <div className="mt-12">
-            <ReplayDemo />
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ───── How ───── */}
-      <section id="how" className="section-anchor border-t border-line px-4 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto max-w-6xl">
-          <p className="eyebrow">How Morrow decides</p>
-          <h2 className="h-display mt-6 max-w-4xl text-[clamp(2.25rem,5vw,4rem)]">
-            Four checks between your agent and the bill.
-          </h2>
-          <div className="mt-14">
-            <HowSteps />
-          </div>
-        </div>
-      </section>
-
-      {/* ───── Start (light) ───── */}
-      {/* Dither seams around the paper section (token --color-paper) */}
-      <DitherEdge color="#f1f0ea" into="above" />
-      <section id="agent" className="section-anchor bg-paper px-4 py-24 text-ink sm:px-6 sm:py-32">
-        <div id="start" className="mx-auto grid max-w-6xl gap-14 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <p className="eyebrow eyebrow-dark text-ink/60">Get started</p>
-            <h2 className="h-display mt-6 text-[clamp(2.25rem,5vw,4rem)]">Running in minutes.</h2>
-            <p className="mt-6 max-w-md text-[15px] leading-relaxed text-ink/70">
-              Paste one prompt into Cursor, Claude Code or Codex. Your agent installs MorrowCache 2.0, writes .env,
-              points baseURL at the proxy and proves a miss, then a hit. Your keys stay in your local .env.
+        <section id="works" data-ground="ink">
+          <div className="in">
+            <h2>Sits in front of what you already use.</h2>
+            <p className="lede">
+              Your app talks to MorrowCache as if it were the model. Pick what you use to see the one line that changes.
             </p>
-            <div className="mt-10 flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => void copyText("prompt", AGENT_PROMPT)}
-                className="inline-flex h-12 items-center gap-3 bg-ink px-5 text-sm font-medium text-bone transition-colors hover:bg-black"
-              >
-                {copied === "prompt" ? <Check className="size-4 text-hit" /> : <Copy className="size-4" />}
-                {copied === "prompt" ? "Copied" : "Copy agent setup prompt"}
-              </button>
-              <Link
-                to="/agent-setup"
-                className="text-sm font-medium text-ink underline decoration-ink/30 underline-offset-4 hover:decoration-ink"
-              >
-                Full agent guide →
-              </Link>
+            <Stack />
+          </div>
+        </section>
+
+        <section id="fit" data-ground="ink">
+          <div className="in">
+            <h2>It pays off when questions repeat.</h2>
+            <div className="fit">
+              {FIT.map(({ title, items }) => (
+                <div key={title}>
+                  <h3>{title}</h3>
+                  <ul>
+                    {items.map(([icon, name, text]) => (
+                      <li key={name}>
+                        <Icon name={icon} size={4} />
+                        <b>{name}</b>
+                        <p>{text}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           </div>
+        </section>
 
-          <ol className="overflow-hidden rounded-[10px] border border-ink/15 bg-white">
-            {[
-              {
-                t: "Install and check",
-                d: "Node 22.5+. The doctor checks your environment.",
-                code: `${INSTALL} doctor`,
-                kind: "install" as const,
-                copy: INSTALL,
-              },
-              {
-                t: "Point your client",
-                d: "Keep your model. Change one line.",
-                code: BASE_URL_SNIPPET,
-                kind: "base" as const,
-                copy: BASE_URL_SNIPPET,
-              },
-              {
-                t: "Read the header",
-                d: "Ask twice in different words.",
-                code: "X-Jevcache: MISS   →   X-Jevcache: HIT",
-              },
-            ].map((s, i) => (
-              <li key={s.t} className="border-b border-ink/10 p-6 last:border-0 sm:p-8">
-                <div className="flex items-start gap-5">
-                  <span className="grid size-7 shrink-0 place-items-center bg-ink font-mono text-xs text-hit">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{s.t}</p>
-                    <p className="mt-1 text-sm text-ink/60">{s.d}</p>
-                    <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-ink/12 bg-white/70 px-3 py-2.5 font-mono text-[12.5px]">
-                      <code className="min-w-0 truncate">{s.code}</code>
-                      {s.kind && (
-                        <button
-                          type="button"
-                          onClick={() => void copyText(s.kind, s.copy)}
-                          className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink/60 hover:text-ink"
-                        >
-                          {copied === s.kind ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                          {copied === s.kind ? "Copied" : "Copy"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-      <DitherEdge color="#f1f0ea" into="below" />
-
-      {/* ───── Stack ───── */}
-      <section className="border-t border-line px-4 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto max-w-6xl">
-          <p className="eyebrow">Your stack</p>
-          <h2 className="h-display mt-6 max-w-3xl text-[clamp(2.25rem,5vw,4rem)]">
-            Sits in front of what you already use.
-          </h2>
-          <div className="mt-14 border border-line">
-            {[
-              { k: "Upstream", items: UPSTREAMS },
-              { k: "Judge", items: JUDGES },
-            ].map((row) => (
-              <div key={row.k} className="grid border-b border-line last:border-0 md:grid-cols-[10rem_1fr]">
-                <p className="border-b border-line px-5 py-4 font-mono text-xs text-muted md:border-b-0 md:border-r">
-                  {row.k}
-                </p>
-                <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-                  {row.items.map((name) => (
-                    <li
-                      key={name}
-                      className="group relative -mb-px -mr-px overflow-hidden border-b border-r border-line px-5 py-7 text-[15px] text-bone transition-colors hover:bg-panel"
-                    >
-                      <span className="absolute left-0 top-0 h-px w-full origin-left scale-x-0 bg-hit transition-transform duration-300 group-hover:scale-x-100" />
-                      {name}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+        <section id="setup" data-ground="ink">
+          <span id="agent" />
+          <span id="start" />
+          <div className="in">
+            <h2>Running in minutes.</h2>
+            <Setup />
+            <p className="more">
+              More ways in: <a href="/agent-setup">the full agent guide</a>,{" "}
+              <a href="/integrations">code for each SDK</a>, <a href="/integrations#agents">the Claude Code plugin</a>{" "}
+              and <a href={`${GITHUB}#readme`}>Docker</a>.
+            </p>
           </div>
-          <p className="mt-4 font-mono text-xs text-muted">
-            * Claude, when the client speaks an OpenAI-compatible HTTP API. Not a customer logo row.
-          </p>
-        </div>
-      </section>
+        </section>
 
-      {/* ───── FAQ ───── */}
-      <section id="faq" className="section-anchor border-t border-line px-4 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <p className="eyebrow">FAQ</p>
-            <h2 className="h-display mt-6 text-[clamp(2.25rem,5vw,4rem)]">Common questions.</h2>
+        <section id="questions" data-ground="ink">
+          <div className="in">
+            <h2>Common questions</h2>
+            <Faq />
           </div>
-          <div className="border-t border-line">
-            {FAQ.map((item, i) => {
-              const open = openFaq === i
-              return (
-                <div key={item.q} className="border-b border-line">
-                  <button
-                    type="button"
-                    className="group flex w-full items-center gap-6 py-6 text-left"
-                    aria-expanded={open}
-                    onClick={() => setOpenFaq(open ? null : i)}
-                  >
-                    <span className={cn("flex-1 text-base transition-colors sm:text-lg", open ? "text-bone" : "text-body group-hover:text-bone")}>
-                      {item.q}
-                    </span>
-                    <span
-                      className={cn(
-                        "grid size-7 shrink-0 place-items-center font-mono text-sm transition-colors",
-                        open ? "border border-hit/60 text-hit" : "border border-line-strong text-muted",
-                      )}
-                      aria-hidden
-                    >
-                      {open ? "−" : "+"}
-                    </span>
-                  </button>
-                  <div className={cn("grid transition-[grid-template-rows] duration-300 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-                    <div className="overflow-hidden">
-                      <p className="max-w-2xl pb-7 pr-12 text-[15px] leading-relaxed text-body">{item.a}</p>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      {/* Dither seam: ink (token --color-ink) dissolves down into the blue close, so the blue doesn't grow upward */}
-      <DitherEdge color="#050505" into="below" height={56} />
-
-      {/* ───── Close ───── */}
-      <section className="relative overflow-hidden bg-hit text-ink">
-        <Mosaic className="absolute inset-0" cell={36} speed={0.7} />
-        <PixelWake className="absolute inset-0" />
-        <div className="relative mx-auto flex max-w-6xl flex-col items-center px-4 py-28 text-center sm:px-6 sm:py-40">
-          <h2 className="h-display text-[clamp(3rem,10vw,9rem)]">
-            Skip the
-            <br />
-            model.
-          </h2>
-          <p className="mt-6 max-w-md text-base text-ink/75">
-            Paste the prompt, ask the same thing twice, and check the{" "}
-            <span className="whitespace-nowrap">X-Jevcache</span> header.
-          </p>
-          <div className="mt-10 flex w-full flex-col items-stretch justify-center gap-3 sm:w-auto sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void copyText("prompt", AGENT_PROMPT)}
-              className="inline-flex h-12 items-center justify-center gap-3 bg-ink px-6 text-sm font-medium text-bone transition-colors hover:bg-black"
-            >
-              {copied === "prompt" ? <Check className="size-4 text-hit" /> : <Copy className="size-4" />}
-              {copied === "prompt" ? "Copied" : "Copy setup prompt"}
-            </button>
-            <a
-              href={GITHUB}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-12 items-center justify-center gap-2 border border-ink bg-hit/40 px-6 text-sm font-medium text-ink no-underline backdrop-blur-sm transition-colors hover:bg-ink hover:text-bone"
-            >
-              Star on GitHub
-              <ArrowUpRight className="size-4" />
-            </a>
-          </div>
-        </div>
-      </section>
-      {/* Matching seam at the bottom so the close reads centered between the two dissolves */}
-      <DitherEdge color="#050505" into="above" height={56} />
+      <div className="finale">
+        <Closing />
+      </div>
     </main>
   )
 }

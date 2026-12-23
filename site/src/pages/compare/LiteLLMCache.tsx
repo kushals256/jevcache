@@ -1,84 +1,77 @@
-import { A, Article, FAQList, H2, Note, P, Pre, Table, UL } from "@/components/Article"
+import { Article, Asked, H2, Sample, Table } from "@/components/Article"
+import { GITHUB } from "@/content/links"
 import { LITELLM_FAQ } from "@/content/pageFaq"
 
 export default function LiteLLMCache() {
   return (
     <Article
-      eyebrow="Compare"
       title="MorrowCache vs LiteLLM caching"
-      updated="2026-11-04"
-      back={{ to: "/compare", label: "All comparisons" }}
-      lede={
-        <p>
-          LiteLLM is an LLM gateway: one OpenAI-style API in front of many providers, with routing, budgets and keys.
-          Caching is one of its features, exact or semantic. MorrowCache does one thing, deciding whether a call can be
-          skipped, and can sit in front of LiteLLM.
-        </p>
-      }
+      updated="2026-12-23"
+      up
+      lede="LiteLLM is a gateway: one OpenAI-style API in front of many model providers, with routing, budgets and keys. Caching is one of its features. MorrowCache only decides whether a call is needed, and it can sit in front of LiteLLM."
       sources={[
-        { label: "LiteLLM docs: proxy caching", href: "https://docs.litellm.ai/docs/proxy/caching" },
+        { label: "LiteLLM docs: caching", href: "https://docs.litellm.ai/docs/proxy/caching" },
         { label: "LiteLLM docs: semantic caching", href: "https://docs.litellm.ai/docs/proxy/caching_semantic" },
-        { label: "MorrowCache README", href: "https://github.com/kushals256/jevcache#readme" },
+        { label: "MorrowCache README", href: `${GITHUB}#readme` },
       ]}
     >
-      <H2 id="at-a-glance">At a glance</H2>
+      <H2 id="at-a-glance">Side by side</H2>
       <Table
-        head={["", "LiteLLM proxy caching", "MorrowCache"]}
+        label="LiteLLM caching and MorrowCache side by side"
+        head={["", "LiteLLM", "MorrowCache"]}
         rows={[
-          ["Product", "Gateway with caching as a feature", "Response cache only"],
-          ["Cache backends", "Exact: Redis, S3, GCS, local, disk. Semantic: Redis, Valkey or Qdrant", "SQLite, one process"],
-          ["Semantic hit", "Embedding cosine similarity; docs examples use 0.8", "Shortlist proposes, an LLM judge admits"],
-          ["Endpoints", "Chat Completions, Responses, Anthropic Messages and more", "Chat Completions only; /v1/responses returns 501"],
-          ["Agent traffic", "Docs recommend exact caching, not semantic", "Turn cache scoped to the same prior conversation"],
-          ["Tool calls", "Not part of the semantic embedding, per its docs", "Responses with tool_calls are never stored"],
-          ["Cache scope", "Shared across end users unless semantic_cache_scope: end_user", "X-Jevcache-Tenant isolates caches"],
-          ["Hit header", "x-litellm-semantic-similarity", "X-Jevcache, X-Jevcache-Tier, X-Jevcache-Reason"],
+          ["What it is", "A gateway that includes caching", "A cache"],
+          ["Where answers live", "Exact: memory, Redis, S3 or GCS. Semantic: Redis, Valkey or Qdrant", "One SQLite file"],
+          ["When it reuses a reworded answer", "When similarity is above a cut-off. Its examples use 0.8", "When a judge model agrees that both questions mean the same"],
+          ["For agents", "Its docs say to leave semantic caching off, or use an exact cache", "Matches only when the conversation so far is the same"],
+          ["Tool calls", "Not part of what the semantic cache compares", "Never saved or replayed"],
+          ["Separate caches per customer", "`semantic_cache_scope: end_user`", "The `X-Jevcache-Tenant` header"],
+          ["APIs", "Chat Completions, Responses, Anthropic Messages and more", "Chat Completions"],
         ]}
       />
 
-      <H2 id="agents">The agent problem, in LiteLLM&rsquo;s words</H2>
-      <P>
-        LiteLLM&rsquo;s semantic caching page says the feature is designed for single-shot prompts and goes badly
-        wrong on agentic traffic: consecutive turns of a conversation embed at around 0.99 similarity, raising the
-        threshold does not reliably fix it, and assistant tool calls are not included in the text that gets embedded.
-        It recommends exact caching for agents.
-      </P>
-      <P>
-        MorrowCache was built for that case. A turn can only hit against entries with the same prior conversation;
-        only the latest ask is judged for intent; and a response that contains tool calls is returned but never
-        stored, so a tool step always runs.
-      </P>
+      <H2 id="agents">Why agents are hard</H2>
+      <p>
+        LiteLLM’s documentation is candid about this. It says semantic caching is designed for single questions, and that
+        on agent traffic it will replay old responses. One step of a conversation looks about 99% similar to the next, so
+        raising the cut-off doesn’t reliably help, and the tool calls in between aren’t compared at all.
+      </p>
+      <p>
+        MorrowCache compares only the latest request, and only with saved ones whose earlier conversation is identical. A
+        reply that contains a tool call is passed on and never saved, so a step that does something always does it.
+      </p>
 
-      <H2 id="where-litellm-wins">Where LiteLLM wins</H2>
-      <UL>
-        <li>It is a full gateway: 100+ providers, fallbacks, virtual keys, budgets and spend tracking.</li>
-        <li>Its caches can live in Redis or Qdrant and serve many proxy replicas. MorrowCache is one SQLite process.</li>
-        <li>It covers the Responses API and Anthropic Messages, which MorrowCache does not.</li>
-        <li>A semantic hit is a vector lookup, with no judge call.</li>
-      </UL>
+      <H2 id="litellm">Why use LiteLLM</H2>
+      <ul>
+        <li>It connects you to over 100 providers, with fallbacks, budgets, keys and spend tracking. MorrowCache does none of that.</li>
+        <li>Its caches can live in Redis or Qdrant and serve many copies of the gateway. MorrowCache is one process.</li>
+        <li>It supports the Responses API and Anthropic’s Messages API.</li>
+        <li>A semantic match is a quick lookup, with no judge to wait for.</li>
+      </ul>
 
-      <H2 id="together">Using both</H2>
-      <P>
-        LiteLLM&rsquo;s proxy speaks the OpenAI API, so it can be MorrowCache&rsquo;s upstream. Your app talks to
-        MorrowCache; misses go to LiteLLM, which routes them.
-      </P>
-      <Pre label=".env for MorrowCache">{`UPSTREAM_BASE_URL=http://127.0.0.1:4000/v1   # your LiteLLM proxy
-UPSTREAM_API_KEY=sk-litellm-virtual-key
-OPENROUTER_API_KEY=sk-or-...                  # for the default cloud judge`}</Pre>
-      <Note>
-        Use model names your LiteLLM config knows. We have not published a test of this pairing; it relies on both
-        sides speaking Chat Completions.
-      </Note>
+      <H2 id="together">Use both</H2>
+      <p>
+        Your app talks to MorrowCache, and questions it can’t answer go on to LiteLLM, which picks the provider as usual.
+      </p>
+      <Sample label=".env for MorrowCache">{`UPSTREAM_BASE_URL=http://127.0.0.1:4000/v1   # your LiteLLM proxy
+UPSTREAM_API_KEY=sk-your-litellm-key
+OPENROUTER_API_KEY=sk-or-...                 # for the default judge`}</Sample>
+      <aside>
+        <p>
+          Use the model names from your LiteLLM settings. Both speak Chat Completions, so this should work, but we
+          haven’t published a test of the two together.
+        </p>
+      </aside>
 
-      <H2 id="verdict">Verdict</H2>
-      <P>
-        If you need a gateway, use LiteLLM, and keep its cache on exact mode for agents as its docs advise. If you want
-        paraphrase and retry hits for agents with a judge in the loop, put MorrowCache in front. See also{" "}
-        <A href="/compare/gateway-caches">Helicone, Portkey and Cloudflare caching</A>.
-      </P>
+      <H2 id="verdict">Which to pick</H2>
+      <p>
+        If you need a gateway, use LiteLLM, and keep its cache exact for agents as its docs advise. If you want reworded
+        questions and repeated agent steps to reuse an answer, put MorrowCache in front of it. For other gateways, see{" "}
+        <a href="/compare/gateway-caches">Helicone, Cloudflare, Portkey, Bifrost and Kong</a>.
+      </p>
 
-      <H2 id="faq">FAQ</H2>
-      <FAQList items={LITELLM_FAQ} />
+      <H2 id="faq">Questions</H2>
+      <Asked items={LITELLM_FAQ} />
     </Article>
   )
 }

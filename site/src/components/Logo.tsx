@@ -1,30 +1,18 @@
-import { Link } from "react-router-dom"
-import { useContentMode } from "@/contentMode"
-import { cn } from "@/lib/utils"
-
-export function Logo({ className }: { className?: string }) {
-  const contentMode = useContentMode()
+/** The arch and its dot, in two blues. public/logo.svg and public/favicon.svg hold the same shape. */
+export function Arch() {
   return (
-    <Link
-      to="/"
-      {...(contentMode ? { reloadDocument: true } : {})}
-      className={cn(
-        "inline-flex items-center gap-2.5 font-pixel-square text-[1.2rem] font-medium tracking-tight text-bone no-underline",
-        className,
-      )}
-    >
-      <svg viewBox="4 6 32 25" fill="none" aria-hidden className="h-7 w-auto shrink-0">
-        <path d="M6 28h28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.45" />
-        <path
-          d="M11 28V16.5c0-1.5 1-2.7 2.5-3.1L29 10v18"
-          stroke="var(--color-hit)"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="29" cy="10" r="3" fill="var(--color-hit)" />
-      </svg>
-      <span>MorrowCache</span>
-    </Link>
+    <svg className="arch" viewBox="9 4 48.5 52" aria-hidden="true">
+      <path d="M9 56V29.5C9 24 12 20.6 17 19.3L37.26 14.21A11.3 11.3 0 0 0 54 22.87V56H43V24.9L22.6 30C20.8 30.5 20 31.5 20 33.3V56Z" fill="var(--mark)" />
+      <circle cx="48.5" cy="13" r="9" fill="var(--dot)" />
+    </svg>
+  )
+}
+
+export function Logo() {
+  return (
+    <a className="logo" href="/" aria-label="MorrowCache home">
+      <Arch />
+      MorrowCache
+    </a>
   )
 }

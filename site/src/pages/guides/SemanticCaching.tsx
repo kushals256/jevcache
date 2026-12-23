@@ -1,112 +1,109 @@
-import { A, Article, Code, FAQList, H2, Note, P, Table, UL } from "@/components/Article"
+import { Article, Asked, H2, Table } from "@/components/Article"
 import { SEMANTIC_CACHE_FAQ } from "@/content/pageFaq"
 
 export default function SemanticCaching() {
   return (
     <Article
-      eyebrow="Guide"
       title="Semantic caching for LLMs, and where it goes wrong"
-      updated="2026-11-04"
-      lede={
-        <p>
-          A semantic cache returns a stored model answer when a new prompt means the same thing as an old one. It can
-          cut cost and latency on repeated questions. It can also return a confident wrong answer. This guide covers
-          how these caches decide a hit, the known failure modes, and how to measure one before you trust it.
-        </p>
-      }
+      updated="2026-12-23"
+      lede="A semantic cache reuses a saved model answer when a new question means the same as an old one. That can save you money and seconds. It can also give someone a confident answer to a question they didn’t ask."
       sources={[
-        { label: "vCache: verified semantic prompt caching (ICLR 2026), arXiv 2502.03771", href: "https://arxiv.org/abs/2502.03771" },
-        { label: "Krites: semantic caching with an asynchronous LLM judge, arXiv 2602.13165", href: "https://arxiv.org/abs/2602.13165" },
-        { label: "LiteLLM docs: semantic caching and agentic traffic", href: "https://docs.litellm.ai/docs/proxy/caching_semantic" },
-        { label: "GPTCache configuration (default similarity_threshold)", href: "https://github.com/zilliztech/GPTCache" },
+        { label: "vCache: Verified Semantic Prompt Caching, ICLR 2026", href: "https://arxiv.org/abs/2502.03771" },
+        {
+          label: "Krites: Asynchronous Verified Semantic Caching for Tiered LLM Architectures",
+          href: "https://arxiv.org/abs/2602.13165",
+        },
+        { label: "LiteLLM docs: semantic caching", href: "https://docs.litellm.ai/docs/proxy/caching_semantic" },
         { label: "Portkey docs: simple and semantic cache", href: "https://portkey.ai/docs/product/ai-gateway/cache-simple-and-semantic" },
-        { label: "Thoughtworks Technology Radar: GPTCache", href: "https://www.thoughtworks.com/radar/languages-and-frameworks/gptcache" },
-        { label: "MorrowCache offline eval, results/eval.json", href: "https://github.com/kushals256/jevcache/blob/main/results/eval.json" },
+        { label: "Bifrost docs: semantic caching", href: "https://docs.getbifrost.ai/features/semantic-caching" },
+        { label: "GPTCache’s default cut-off: gptcache/config.py", href: "https://github.com/zilliztech/GPTCache/blob/main/gptcache/config.py" },
       ]}
     >
-      <H2 id="exact-vs-semantic">Exact caching and semantic caching</H2>
-      <P>
-        An exact cache hashes the request and returns the stored response only when the hash matches. It is safe:
-        identical bytes, identical answer. It also misses every rephrase. <Code>explain mutexes</Code> and{" "}
-        <Code>please explain mutexes</Code> are different keys.
-      </P>
-      <P>
-        A semantic cache tries to catch those rephrases. The common design embeds the prompt, searches a vector store
-        for the nearest stored prompt, and calls it a hit when the similarity clears a threshold.
-      </P>
+      <H2 id="exact-vs-semantic">Exact and semantic caching</H2>
+      <p>
+        An exact cache saves each request with its answer, and reuses the answer when the same request comes in again. It
+        can’t get a question wrong. It also treats “Will I be charged a fee to cancel?” and “Is there a cancellation
+        fee?” as unrelated, and pays for both.
+      </p>
+      <p>
+        A semantic cache tries to catch the second one. Most turn each question into an embedding, a list of numbers that
+        places similar texts close together. If a new question lands close enough to a saved one, its answer is reused.
+        “Close enough” is a cut-off that somebody has to choose.
+      </p>
       <Table
-        head={["Tool", "How a hit is decided", "Threshold (documented)"]}
+        label="How different caches decide"
+        head={["Tool", "How it decides", "Documented cut-off"]}
         rows={[
-          ["GPTCache", "Embedding search plus a pluggable evaluator", "similarity_threshold default 0.8"],
-          ["Portkey semantic cache", "Cosine similarity after an exact miss", "Default 0.95"],
-          ["Bifrost", "Exact hash, then cosine similarity", "Default 0.8"],
-          ["LiteLLM redis-semantic", "Cosine similarity", "Docs examples use 0.8"],
-          ["MorrowCache", "Exact hash, then a shortlist that an LLM judge must admit", "Judge score 0.85 (INTENT_THRESHOLD)"],
+          ["GPTCache", "Similarity, with an evaluator you can swap", "0.8 by default"],
+          ["Portkey", "An exact match, then similarity", "0.95 by default"],
+          ["Bifrost", "An exact match, then similarity", "0.8 by default"],
+          ["LiteLLM", "Similarity", "0.8 in its examples"],
+          ["MorrowCache", "An exact match, then a judge model reads both questions", "The judge’s score, 0.85 by default"],
         ]}
       />
 
-      <H2 id="failure-modes">Four ways a semantic cache goes wrong</H2>
-      <P>
-        <strong className="text-bone">1. The threshold trade-off.</strong> A single cut-off has to separate real
-        paraphrases from near misses that share most of their words. The vCache paper (ICLR 2026) found that a static
-        threshold gives either a low hit rate or a high error rate, and proposed learning a threshold per cached entry.
-        Questions that differ by a negation, an entity or a version number are the usual casualties.
-      </P>
-      <P>
-        <strong className="text-bone">2. Agent traffic.</strong> LiteLLM's documentation warns that its semantic
-        cache is designed for single-shot prompts. In agent loops, consecutive turns embed at around 0.99 similarity,
-        raising the threshold does not reliably fix it, and assistant tool calls are not part of the embedded text.
-        LiteLLM recommends exact caching for agents.
-      </P>
-      <P>
-        <strong className="text-bone">3. Replayed tool calls.</strong> If a cached response contains a tool call, a
-        hit replays that call, possibly with arguments meant for a different request. Bifrost skips caching tool-call
-        responses by default for this reason. MorrowCache never stores them.
-      </P>
-      <P>
-        <strong className="text-bone">4. Freshness and scope.</strong> &ldquo;What&rsquo;s the latest Node
-        release?&rdquo; has the same meaning next month and a different answer. Personal questions have the same
-        wording for every user and a different answer for each. A cache needs time limits and tenant boundaries, not
-        only a similarity score.
-      </P>
+      <H2 id="failure-modes">Four ways it goes wrong</H2>
+      <h3>One cut-off can’t fit every question</h3>
+      <p>
+        “Is there a fee to cancel within 2 hours?” and “…after 2 hours?” score 0.99 out of 1 on a popular embedding
+        model. A real rewording of the first can score 0.86. <a href="/#meaning">No cut-off handles both</a>. The authors
+        of vCache, a paper accepted at ICLR 2026, found that fixed cut-offs give no guarantee of correctness and lead to
+        unexpected error rates. They learn a separate one for each saved question.
+      </p>
+      <h3>Agents repeat themselves without repeating the question</h3>
+      <p>
+        An agent sends its whole conversation with each step, so one step looks almost the same as the next. LiteLLM’s
+        documentation puts it at about 0.99, says that a higher cut-off doesn’t reliably fix it, and advises against
+        semantic caching for agents.
+      </p>
+      <h3>A saved tool call runs again</h3>
+      <p>
+        If a saved reply contains a tool call, reusing it repeats the action, perhaps with details from someone else’s
+        request. Bifrost leaves these replies out by default. MorrowCache never saves them.
+      </p>
+      <h3>The meaning stays the same and the answer changes</h3>
+      <p>
+        “What’s the price of Bitcoin?” means the same tomorrow and has a different answer. “Where is my order?” has a
+        different answer for every customer. A cache needs to know how long an answer lasts and who may see it. A
+        similarity score can’t tell it either.
+      </p>
 
-      <H2 id="measure">How to measure a semantic cache</H2>
-      <P>Hit rate is the number vendors lead with. The number that matters first is the false-hit rate.</P>
-      <UL>
-        <li>Build a labelled set of prompt pairs: real paraphrases, and traps that look alike but are not.</li>
-        <li>Report precision, recall and the false-positive rate on the traps, not only overall hits.</li>
-        <li>Replay a slice of real traffic with the cache in shadow mode before serving hits.</li>
-        <li>Log every hit with the stored prompt it matched, so a wrong hit can be traced.</li>
-      </UL>
-      <Note>
-        On MorrowCache&rsquo;s 103-pair offline set, a word-overlap (Jaccard 0.35) matcher had a false-positive rate
-        of 0.49 and a recall of 0.24. See the <A href="/benchmark">benchmark page</A> for the full numbers, including
-        the judge&rsquo;s.
-      </Note>
+      <H2 id="measure">How to test one before you trust it</H2>
+      <p>Vendors lead with the hit rate. Look at wrong matches first.</p>
+      <ul>
+        <li>Collect pairs of real questions. Include rewordings, and questions that look alike but need different answers.</li>
+        <li>Count both kinds of result: the rewordings it found and the look-alikes it fell for.</li>
+        <li>Replay a day of real questions and read what it would have reused before you let it answer anyone.</li>
+        <li>Keep a record of which saved question each reused answer came from, so you can trace a complaint.</li>
+      </ul>
+      <p>
+        <a href="/benchmark">Our own results are here</a>, including the pairs we got wrong.
+      </p>
 
-      <H2 id="judge">Using an LLM judge instead of a threshold</H2>
-      <P>
-        One answer to the threshold problem is to let similarity only propose candidates and have a model decide.
-        The Krites paper (arXiv 2602.13165) uses an asynchronous LLM judge for near-threshold neighbours and reports
-        up to 3.9 times more curated hits. MorrowCache puts the judge on the request path: a shortlist proposes up to
-        five candidates, the judge admits or rejects, and if the judge errors or times out the request goes to the
+      <H2 id="judge">Asking a judge instead</H2>
+      <p>
+        Similarity is good at finding questions worth comparing. It’s the final decision it gets wrong, so another
+        approach is to hand that decision to a model that can read. The Krites paper does this in the background, after
+        answering, and reports up to 3.9 times more requests served with approved answers in its simulations.
+      </p>
+      <p>
+        MorrowCache asks before it answers. It picks up to five saved questions, and a small judge model says whether one
+        of them asks for the same thing. If the judge says no, isn’t sure or can’t be reached, the question goes to your
         model.
-      </P>
-      <P>
-        The cost is a judge call on each candidate check, about $0.00002 per request in MorrowCache&rsquo;s recorded
-        sessions with the default cloud judge, and a semantic hit takes roughly 350 to 450 ms instead of the few
-        milliseconds of a vector lookup. The judge can also run locally. Whether that trade is worth it depends on how
-        expensive a wrong answer is for you.
-      </P>
-      <P>
-        Compare specific tools: <A href="/compare/gptcache">GPTCache</A>,{" "}
-        <A href="/compare/litellm-cache">LiteLLM caching</A>, <A href="/compare/redis-semantic-cache">Redis LangCache
-        and RedisVL</A>, and <A href="/compare/gateway-caches">gateway caches</A> such as Helicone, Portkey and
-        Cloudflare AI Gateway.
-      </P>
+      </p>
+      <p>
+        That costs about $0.00002 per request with the default judge, and makes a reworded match take about 0.4 seconds
+        where a similarity lookup takes a few milliseconds. Whether it’s worth it depends on what a wrong answer costs
+        you.
+      </p>
+      <p>
+        If you’re choosing a tool, see how MorrowCache compares with <a href="/compare/gptcache">GPTCache</a>,{" "}
+        <a href="/compare/litellm-cache">LiteLLM</a>, <a href="/compare/redis-semantic-cache">Redis</a> and{" "}
+        <a href="/compare/gateway-caches">the cache in your gateway</a>.
+      </p>
 
-      <H2 id="faq">FAQ</H2>
-      <FAQList items={SEMANTIC_CACHE_FAQ} />
+      <H2 id="faq">Questions</H2>
+      <Asked items={SEMANTIC_CACHE_FAQ} />
     </Article>
   )
 }

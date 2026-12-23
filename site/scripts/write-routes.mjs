@@ -1,11 +1,17 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+/**
+ * Last step of the build. Turns each page into a finished HTML file with its own title, description,
+ * structured data and scripts, then writes the sitemap and the "page not found" page.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   GITHUB_URL,
   HOME_FAQ,
+  MISSING,
   NPM_PACKAGE,
   NPM_URL,
+  PAGE_FILES,
   ROUTES,
   SITE_NAME,
   SITE_URL,
@@ -13,97 +19,51 @@ import {
   renderRoute,
 } from "../dist-ssr/prerender.js"
 
-const siteRoot = dirname(dirname(fileURLToPath(import.meta.url)))
-const dist = join(siteRoot, "dist")
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+const dist = join(root, "dist")
+const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8"))
+const shell = readFileSync(join(dist, "index.html"), "utf8")
+if (shell.includes('rel="canonical"')) throw new Error("dist/index.html is already finished. Run the full `npm run build`.")
 
-function loadManifest() {
-  const candidates = [
-    join(siteRoot, "dist-content/.vite/manifest.json"),
-    join(siteRoot, "dist-content/manifest.json"),
-  ]
-  for (const file of candidates) {
-    if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"))
+const attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
+const text = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+const urlFor = (path) => `${SITE_URL}${path}`
+
+/** Replaces exactly one thing, and stops the build if index.html no longer has it. */
+function swap(html, find, value) {
+  if (html.split(find).length !== 2) throw new Error(`index.html should contain this once: ${find}`)
+  return html.replace(find, () => value)
+}
+
+/** The page's own scripts, so the browser asks for them straight away. The entry's are in the shell already. */
+function preloads(file) {
+  const found = new Set()
+  const visit = (key) => {
+    const item = manifest[key]
+    if (!item || item.isEntry || found.has(item.file)) return
+    found.add(item.file)
+    item.imports?.forEach(visit)
   }
-  throw new Error("Vite manifest was not written")
+  if (!manifest[file]) throw new Error(`${file} is missing from the build`)
+  visit(file)
+  return [...found].filter((f) => !shell.includes(f)).map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`)
 }
-
-function collect(manifest, key, seen, css, scripts) {
-  if (seen.has(key)) return
-  const item = manifest[key]
-  if (!item) return
-  seen.add(key)
-  if (item.file) scripts.add(item.file)
-  for (const file of item.css ?? []) css.add(file)
-  for (const child of item.imports ?? []) collect(manifest, child, seen, css, scripts)
-}
-
-const escapeAttr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
-const escapeText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-const urlFor = (path) => `${SITE_URL}${path === "/" ? "/" : path}`
-
-const manifest = loadManifest()
-const entryKey = Object.keys(manifest).find((key) => key.endsWith("src/content.tsx"))
-if (!entryKey) throw new Error("content entry missing from the manifest")
-
-const css = new Set()
-const scripts = new Set()
-collect(manifest, entryKey, new Set(), css, scripts)
-const entryFile = manifest[entryKey].file
-scripts.delete(entryFile)
-
-const shell = readFileSync(join(siteRoot, "index.html"), "utf8")
-for (const needle of [
-  "<title>MorrowCache</title>",
-  '<meta name="description" content="',
-  '<meta property="og:title" content="MorrowCache" />',
-  '<meta property="og:description" content="',
-  '<link rel="describedby" href="https://morrowcache.vercel.app/llms.txt" type="text/plain" />',
-  '<script type="module" src="/src/main.tsx"></script>',
-  '<div id="root"></div>',
-]) {
-  if (!shell.includes(needle)) throw new Error(`index.html changed; write-routes expects: ${needle}`)
-}
-if (shell.includes('rel="canonical"') || shell.includes("og:url")) {
-  throw new Error("shared shell must not contain a canonical or og:url")
-}
-
-// Unknown URLs get the client app with a 404 status and noindex, instead of a soft-404 copy of home.
-{
-  const spa = readFileSync(join(dist, "index.html"), "utf8")
-  if (spa.includes('rel="canonical"')) {
-    throw new Error("dist/index.html is already prerendered; run the full `npm run build`")
-  }
-  writeFileSync(
-    join(dist, "404.html"),
-    spa
-      .replace("<title>MorrowCache</title>", "<title>Page not found · MorrowCache</title>")
-      .replace("<head>", '<head>\n    <meta name="robots" content="noindex" />'),
-  )
-}
-
-cpSync(join(siteRoot, "dist-content/assets"), join(dist, "assets"), { recursive: true })
 
 const person = { "@type": "Person", name: "Kushal S", url: "https://github.com/kushals256" }
-const sameAs = [
-  GITHUB_URL,
-  NPM_URL,
-  "https://github.com/kushals256/jevcache/pkgs/container/jevcache",
-  "https://www.producthunt.com/products/morrowcache",
-  "https://sourceforge.net/projects/morrowcache/",
-]
 
-function jsonLdFor(route) {
+function structured(route) {
   const url = urlFor(route.path)
+  const home = route.path === "/"
   const graph = []
-  if (route.path === "/") {
+  if (home) {
     graph.push(
-      { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: SITE_NAME, url: `${SITE_URL}/` },
+      { "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: SITE_NAME, url },
       {
         "@type": "SoftwareApplication",
         "@id": `${SITE_URL}/#software`,
         name: SITE_NAME,
         alternateName: [NPM_PACKAGE, "jevcache"],
-        url: `${SITE_URL}/`,
+        url,
         description: route.description,
         applicationCategory: "DeveloperApplication",
         applicationSubCategory: "LLM response cache",
@@ -116,7 +76,13 @@ function jsonLdFor(route) {
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         author: person,
-        sameAs,
+        sameAs: [
+          GITHUB_URL,
+          NPM_URL,
+          "https://github.com/kushals256/jevcache/pkgs/container/jevcache",
+          "https://www.producthunt.com/products/morrowcache",
+          "https://sourceforge.net/projects/morrowcache/",
+        ],
       },
       {
         "@type": "SoftwareSourceCode",
@@ -135,93 +101,84 @@ function jsonLdFor(route) {
     "@id": `${url}#page`,
     url,
     name: route.title,
-    ...(route.article ? { headline: route.heading, author: person } : {}),
+    ...(route.article && { headline: route.heading, author: person }),
     description: route.description,
     dateModified: route.updated,
     isPartOf: { "@id": `${SITE_URL}/#website` },
     about: { "@id": `${SITE_URL}/#software` },
     inLanguage: "en",
   })
-  if (route.path !== "/") {
-    const trail = [{ name: SITE_NAME, url: `${SITE_URL}/` }]
-    if (route.parent) {
-      const parent = ROUTES.find((r) => r.path === route.parent)
-      trail.push({ name: parent.crumb, url: urlFor(parent.path) })
-    }
-    trail.push({ name: route.crumb, url })
+  if (!home) {
+    const parent = ROUTES.find((r) => r.path === route.parent)
+    const trail = [{ crumb: SITE_NAME, path: "/" }, ...(parent ? [parent] : []), route]
     graph.push({
       "@type": "BreadcrumbList",
-      itemListElement: trail.map((t, i) => ({ "@type": "ListItem", position: i + 1, name: t.name, item: t.url })),
+      itemListElement: trail.map((r, i) => ({ "@type": "ListItem", position: i + 1, name: r.crumb, item: urlFor(r.path) })),
     })
   }
-  const faq = route.path === "/" ? HOME_FAQ : route.faq
-  if (faq?.length) {
+  const questions = home ? HOME_FAQ : route.faq
+  if (questions) {
     graph.push({
       "@type": "FAQPage",
-      mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      mainEntity: questions.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a.replaceAll("`", "") },
+      })),
     })
   }
-  // Keep "</script>" out of the payload.
+  // Keep "</script>" out of the page.
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")
 }
 
-for (const route of ROUTES) {
-  const body = renderRoute(route.path).replace(/<link rel="preload" as="image"[^>]*>/g, "")
-  if (!body.includes(escapeText(route.heading))) {
-    throw new Error(`prerender of ${route.path} did not include its heading`)
-  }
-  const url = urlFor(route.path)
-  const title = escapeAttr(route.title)
-  const description = escapeAttr(route.description)
+async function write(file, path, { title, description }, head) {
+  // React puts image preloads inside the body. The home page's own is added to the head below.
+  const body = (await renderRoute(path)).replace(/<link rel="preload" as="image"[^>]*>/g, "")
   let html = shell
-    .replace("<title>MorrowCache</title>", `<title>${escapeText(route.title)}</title>`)
-    .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${description}" />`)
-    .replace('<meta property="og:title" content="MorrowCache" />', `<meta property="og:title" content="${title}" />`)
-    .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${description}" />`)
-    .replace(
-      '<link rel="describedby" href="https://morrowcache.vercel.app/llms.txt" type="text/plain" />',
-      [
-        '<link rel="describedby" href="https://morrowcache.vercel.app/llms.txt" type="text/plain" />',
-        `<link rel="canonical" href="${url}" />`,
-        `<meta property="og:url" content="${url}" />`,
-        `<meta property="og:site_name" content="${SITE_NAME}" />`,
-        `<meta name="twitter:title" content="${title}" />`,
-        `<meta name="twitter:description" content="${description}" />`,
-        `<script type="application/ld+json">${jsonLdFor(route)}</script>`,
-      ].join("\n    "),
-    )
-    .replace(
-      '<script type="module" src="/src/main.tsx"></script>',
-      `${[...css].map((file) => `<link rel="stylesheet" href="/${file}" />`).join("\n    ")}\n    ${[...scripts].map((file) => `<link rel="modulepreload" href="/${file}" />`).join("\n    ")}\n    <script type="module" src="/${entryFile}"></script>`,
-    )
-    .replace('<div id="root"></div>', `<div id="root">${body}</div>`)
-
-  if (html.includes("/src/main.tsx") || html.split('rel="canonical"').length !== 2) {
-    throw new Error(`route ${route.path} was not written as its own page`)
-  }
-  const file = route.path === "/" ? join(dist, "index.html") : join(dist, route.path.slice(1), "index.html")
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, html)
-  console.log("wrote", route.path)
+  html = swap(html, "<title>MorrowCache</title>", `<title>${text(title)}</title>`)
+  html = swap(html, /<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${attr(description)}" />`)
+  html = swap(html, '<meta property="og:title" content="MorrowCache" />', `<meta property="og:title" content="${attr(title)}" />`)
+  html = swap(html, /<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${attr(description)}" />`)
+  html = swap(html, "</head>", `${head.map((line) => `  ${line}\n  `).join("")}</head>`)
+  html = swap(html, '<div id="root"></div>', `<div id="root">${body}</div>`)
+  mkdirSync(dirname(join(dist, file)), { recursive: true })
+  writeFileSync(join(dist, file), html)
+  return body
 }
 
-// Sitemap from the same route list, with real lastmod dates.
+const forgotten = Object.keys(PAGE_FILES).filter((path) => !ROUTES.some((route) => route.path === path))
+if (forgotten.length) throw new Error(`Add ${forgotten.join(", ")} to src/seo/routes.ts`)
+
+for (const route of ROUTES) {
+  const url = urlFor(route.path)
+  const head = [
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:site_name" content="${SITE_NAME}" />`,
+    ...preloads(`src/pages/${PAGE_FILES[route.path]}.tsx`),
+    `<script type="application/ld+json">${structured(route)}</script>`,
+  ]
+  if (route.path === "/") {
+    head.unshift(
+      '<link rel="preload" as="image" href="/world/hero.png" media="(orientation: landscape)" fetchpriority="high" />',
+      '<link rel="preload" as="image" href="/world/hero-tall.png" media="(orientation: portrait)" fetchpriority="high" />',
+      ...preloads("src/world/flight.ts"),
+    )
+  }
+  const body = await write(join(route.path, "index.html"), route.path, route, head)
+  const shown = body.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1].replace(/<[^>]+>/g, "")
+  if (shown !== text(route.heading)) throw new Error(`${route.path} should show "${route.heading}" as its heading, not "${shown}"`)
+}
+await write("404.html", "/404", MISSING, ['<meta name="robots" content="noindex" />', ...preloads("src/pages/NotFound.tsx")])
+
+const pages = ROUTES.map((r) => `  <url><loc>${urlFor(r.path)}</loc><lastmod>${r.updated}</lastmod></url>`)
 writeFileSync(
   join(dist, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${ROUTES.map((r) => `  <url><loc>${urlFor(r.path)}</loc><lastmod>${r.updated}</lastmod></url>`).join("\n")}
+${pages.join("\n")}
 </urlset>
 `,
 )
-console.log("wrote sitemap.xml with", ROUTES.length, "urls")
-
-// Keep the robots.txt sitemap pointer in sync with SITE_URL.
-copyFileSync(join(siteRoot, "public/robots.txt"), join(dist, "robots.txt"))
-writeFileSync(
-  join(dist, "robots.txt"),
-  readFileSync(join(dist, "robots.txt"), "utf8").replace(/Sitemap: .*/, `Sitemap: ${SITE_URL}/sitemap.xml`),
-)
-
-// The SSR bundle can leave timers alive (landing animations); everything is written, so exit.
-process.exit(0)
+writeFileSync(join(dist, "robots.txt"), readFileSync(join(root, "public/robots.txt"), "utf8").replace(/Sitemap: .*/, `Sitemap: ${SITE_URL}/sitemap.xml`))
+console.log(`Wrote ${ROUTES.length} pages, 404.html, sitemap.xml and robots.txt`)

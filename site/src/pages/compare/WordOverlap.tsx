@@ -1,25 +1,29 @@
-import { ComparePage } from "./ComparePage"
+import { Versus } from "@/components/Versus"
 
 export default function WordOverlap() {
   return (
-    <ComparePage
-      slug="word-overlap"
-      eyebrow="Token overlap"
-      title="vs word-overlap (Jaccard)"
-      lede="Treat high token overlap as “the same question.” Cheap, local, and noisy, especially on freshness."
-      wins={
-        <p>
-          Intent adjudication plus freshness refuse. Offline Jaccard@0.35 on n=103 showed false-positive rate 0.49,
-          that number is the overlap cache, not Morrow. Overlap alone is not a safe primary gate here.
-        </p>
-      }
-      loses={
-        <p>
-          Overlap is local, fast, and needs no model judge. For toy demos or ultra-constrained vocabularies it can look
-          fine. It does not know “what’s the latest,” and it will happily hit the wrong FAQ.
-        </p>
-      }
-      take="We measured overlap and rejected it as the primary gate."
+    <Versus
+      path="/compare/word-overlap"
+      title="MorrowCache or matching by shared words"
+      lede="Count the words two questions have in common, and reuse the answer when there are enough. It’s quick and free, and in our test it was wrong about half of the look-alikes."
+      ours={[
+        <>
+          “Is there a fee to cancel within 2 hours?” and “…after 2 hours?” share 80% of their words and need opposite
+          answers. <a href="/benchmark#one-word-apart">The judge scored them 0</a>.
+        </>,
+        "“Will I be charged a fee to cancel?” and “Is there a cancellation fee?” share 18% of their words and need the same answer. The judge scored them 0.94.",
+        <>
+          With a cut-off of 0.35, word overlap wrongly matched 26 of 53 look-alikes and found 12 of 50 real rewordings.{" "}
+          <a href="/benchmark#first-test">The test is in the repository</a>.
+        </>,
+      ]}
+      theirsTitle="Why match shared words"
+      theirs={[
+        "It needs no model, no network and no key, and adds no noticeable time.",
+        "With a small, fixed vocabulary, such as menu commands, it can be good enough.",
+        "It’s a fair way to find questions worth comparing. MorrowCache uses it for that, and leaves the decision to the judge.",
+      ]}
+      pick="Use shared words to find candidates. Don’t let them decide the answer."
     />
   )
 }

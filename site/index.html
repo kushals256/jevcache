@@ -1,25 +1,27 @@
 <!doctype html>
-<html lang="en" class="dark" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/logo.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>MorrowCache</title>
-    <meta name="description" content="MorrowCache is an OpenAI-compatible proxy that reuses final text when the question is the same intent or an agent retries the same job. Fail-open. Tool calls are never stored." />
-    <meta name="theme-color" content="#08101f" />
+    <meta name="description" content="MorrowCache is a small local program that sits between your app and its AI model and reuses answers you already paid for, even when the question is reworded." />
+    <meta name="theme-color" content="#050505" />
     <meta property="og:title" content="MorrowCache" />
-    <meta property="og:description" content="Same question or the same job retried. Reuse the final answer. Never replay tool calls." />
+    <meta property="og:description" content="Reuse AI answers you already paid for, even when the question is reworded." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://morrowcache.vercel.app/og.png?v=4" />
+    <meta property="og:image" content="https://morrowcache.vercel.app/og.png?v=6" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A gate standing in a dark sea with daylight inside it, and a pink tower far behind." />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="describedby" href="https://morrowcache.vercel.app/llms.txt" type="text/plain" />
-    <link rel="preconnect" href="https://api.github.com" crossorigin />
-    <link rel="preconnect" href="https://api.npmjs.org" crossorigin />
-    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/GeistPixel-Square.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="speculationrules">
+      { "prefetch": [{ "where": { "href_matches": "/*" }, "eagerness": "moderate" }] }
+    </script>
   </head>
   <body>
     <div id="root"></div>

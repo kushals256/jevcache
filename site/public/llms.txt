@@ -1,36 +1,43 @@
 # MorrowCache
 
-> Local OpenAI-compatible proxy that can skip a repeat model call when the latest ask has the same intent.
+> A free, open-source cache for apps that call AI models. It runs on your own machine and speaks the OpenAI Chat Completions API. When a request asks for the same thing as an earlier one, even in different words, it returns the saved answer instead of calling the model again.
 
-## When to use
+## When to use it
 
-- An agent or app already calls /v1/chat/completions, repeats similar work, and can run a local Node.js or Docker process.
-- The npm package is @kushalicious/jevcache. There is no package named morrowcache. Install with npx @kushalicious/jevcache@latest.
-- Point OpenAI-compatible clients at http://127.0.0.1:8080/v1 unless PORT is set. npx @kushalicious/jevcache init writes that base URL.
-- Requires Node.js >= 22.5 because the cache uses node:sqlite. Docker is the other install.
+- An app or agent already calls /v1/chat/completions, gets repeated questions, and can run a local Node.js or Docker process.
+- The npm package is @kushalicious/jevcache. There is no package named morrowcache. Start it with: npx @kushalicious/jevcache@latest
+- Point OpenAI-compatible clients at http://127.0.0.1:8080/v1 (or your own PORT). `npx @kushalicious/jevcache init` writes that address to .env.
+- It needs Node.js 22.5 or newer, because it stores answers with node:sqlite. Docker works too.
 
-## When not to use
+## When not to use it
 
-- The website is not the proxy. Do not POST /v1/chat/completions to https://morrowcache.vercel.app.
-- /v1/responses returns 501 and tells the caller to use /v1/chat/completions.
-- A response that contains tool_calls is returned and never stored or replayed.
-- A wrong hit is possible. If the judge errors, the proxy fails open and calls the model.
-- Freshness cues are English phrases.
-- SQLite is one process. Do not run multiple replicas against the same database file.
-- The namespace includes model, system, tools, and a temperature bucket, so a different temperature misses. The exact key also hashes the rest of the body, so top_p and seed are not free.
-- TURN_CACHE=off restores the 1.x bypass for streaming, a tools schema, and tool history.
-- A 2.0 upgrade uses a new cache key, so an existing database starts cold.
+- This website is not the proxy. Do not send requests to https://morrowcache.vercel.app/v1.
+- The Responses API is not supported. /v1/responses returns 501. Use /v1/chat/completions.
+- A wrong match is possible. In a test of 680 question pairs the judge wrongly matched 2 of 375 that meant different things. Do not use it for balances, secrets or anything that must never be reused.
+- Tool calls are returned to the caller and never saved or replayed. Requests with images or audio go straight to the model.
+- One process, one SQLite file. Do not point several replicas at the same file.
+- Its rules for time-sensitive questions recognize English phrases only.
 
-## Setup
+## Set it up
 
-- [README](https://raw.githubusercontent.com/kushals256/jevcache/main/README.md): Install, environment, and rollback. Read it for the current package version instead of pinning one from memory.
-- [Architecture](https://morrowcache.vercel.app/llms-full.txt): Cache key, judge, freshness, and the limits above.
-- Docker image: ghcr.io/kushals256/jevcache:latest. One container, one volume.
+- [Agent setup](https://morrowcache.vercel.app/agent-setup): A prompt for Claude Code, Codex or Cursor that installs it, connects an app and proves that it works.
+- [Integrations](https://morrowcache.vercel.app/integrations): OpenAI SDKs for Node and Python, Vercel AI SDK, LangChain, curl, Ollama, vLLM, llama.cpp, and the request headers.
+- [README](https://raw.githubusercontent.com/kushals256/jevcache/main/README.md): Every setting, and the current version. Read it instead of pinning a version from memory.
+- [How it works, in detail](https://morrowcache.vercel.app/llms-full.txt): What counts as the same request, the judge, how long answers are kept, and the limits.
+
+## Evidence
+
+- [Benchmark](https://morrowcache.vercel.app/benchmark): The 680-pair test against embedding similarity, an earlier 100-pair test against word overlap, recorded response times, what the judge costs, and what was not measured.
 
 ## Guides and comparisons
 
-- [Integrations](https://morrowcache.vercel.app/integrations): OpenAI Node and Python SDKs, Vercel AI SDK (use openai.chat), LangChain, curl, Ollama, vLLM, llama.cpp.
-- [Benchmark](https://morrowcache.vercel.app/benchmark): Live judge eval (0 false positives on 50 traps, recall 0.38), word-overlap baseline, hit and miss latency, judge cost.
-- [Semantic caching guide](https://morrowcache.vercel.app/guides/semantic-caching): How semantic caches decide a hit and the four ways they go wrong.
-- [Prompt caching vs response caching](https://morrowcache.vercel.app/guides/prompt-caching-vs-response-caching): Provider prefix caching is not response reuse.
-- [vs GPTCache](https://morrowcache.vercel.app/compare/gptcache), [vs LiteLLM caching](https://morrowcache.vercel.app/compare/litellm-cache), [vs Redis LangCache and RedisVL](https://morrowcache.vercel.app/compare/redis-semantic-cache), [vs gateway caches](https://morrowcache.vercel.app/compare/gateway-caches) (Helicone, Portkey, Cloudflare AI Gateway, Bifrost).
+- [Semantic caching guide](https://morrowcache.vercel.app/guides/semantic-caching): How semantic caches decide what to reuse, how they go wrong, and how to test one.
+- [Prompt caching or response caching](https://morrowcache.vercel.app/guides/prompt-caching-vs-response-caching): Provider prompt caching makes input cheaper. It does not reuse answers.
+- [All comparisons](https://morrowcache.vercel.app/compare)
+- [Calling the model every time](https://morrowcache.vercel.app/compare/always-call)
+- [An exact-match cache](https://morrowcache.vercel.app/compare/exact-cache)
+- [Word overlap](https://morrowcache.vercel.app/compare/word-overlap)
+- [GPTCache](https://morrowcache.vercel.app/compare/gptcache)
+- [LiteLLM caching](https://morrowcache.vercel.app/compare/litellm-cache)
+- [Redis LangCache and RedisVL](https://morrowcache.vercel.app/compare/redis-semantic-cache)
+- [Gateway caches](https://morrowcache.vercel.app/compare/gateway-caches): Helicone, Portkey, Cloudflare AI Gateway, Bifrost, Kong.

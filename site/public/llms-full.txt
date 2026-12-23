@@ -1,38 +1,57 @@
-# MorrowCache
+# MorrowCache, in detail
 
-> Local OpenAI-compatible proxy. It can skip a model call when the latest ask has the same intent as a stored final answer. The website https://morrowcache.vercel.app is the product page, not the API.
+> A free, open-source cache for apps that call AI models. It runs on your own machine, speaks the OpenAI Chat Completions API, and returns a saved answer when a new request asks for the same thing as an earlier one. https://morrowcache.vercel.app is the product page, not the API.
 
-Do not POST /v1/chat/completions to https://morrowcache.vercel.app. The proxy listens on http://127.0.0.1:8080/v1 unless PORT is set.
+Written for version 2.1. For the current version and every setting, read https://raw.githubusercontent.com/kushals256/jevcache/main/README.md.
 
 ## Install
 
-The npm name is @kushalicious/jevcache. There is no package named morrowcache.
+- The npm package is @kushalicious/jevcache. There is no package named morrowcache.
+- Start it: npx @kushalicious/jevcache@latest
+- Write OPENAI_BASE_URL=http://127.0.0.1:8080/v1 to .env without touching other values: npx @kushalicious/jevcache init
+- Check that reuse works: npx @kushalicious/jevcache@latest verify
+- It needs Node.js 22.5 or newer, because it stores answers with node:sqlite.
+- Docker image: ghcr.io/kushals256/jevcache:latest. Run one container with one volume.
+- The proxy listens on http://127.0.0.1:8080/v1 unless PORT is set. Do not send requests to the website.
 
-- npx @kushalicious/jevcache@latest
-- npx @kushalicious/jevcache init writes OPENAI_BASE_URL=http://127.0.0.1:8080/v1
-- Node.js >= 22.5, because storage uses node:sqlite
-- Docker: ghcr.io/kushals256/jevcache:latest, one container and one volume
-- Read https://raw.githubusercontent.com/kushals256/jevcache/main/README.md for the current version, pin, and rollback. Do not pin a version from memory.
+## What happens to a request
 
-## What it stores
+1. Requests that cannot be reused safely go straight to the model: images, audio, logprobs, more than one choice (n above 1), a forced tool choice, live prices and scores, or the header X-Jevcache-Bypass: 1.
+2. An identical request gets the saved answer in a few milliseconds.
+3. Otherwise MorrowCache picks up to five saved questions that might match. A judge model reads them next to the new question and scores whether they ask for the same thing.
+4. At a score of 0.85 or more (INTENT_THRESHOLD) the saved answer is returned. Below that, the request goes to the model and the answer is saved.
+5. If the judge fails or times out, the request goes to the model as if MorrowCache were not there.
 
-Final assistant text only. A later stream of that stored text can be a hit. A response that contains tool_calls is returned to the caller and never stored, so tool calls are never replayed.
+Word overlap only helps to choose which saved questions the judge looks at. It never decides that an answer can be reused.
 
-/v1/responses returns 501. Use /v1/chat/completions.
+## What counts as the same request
 
-## How a hit is decided
+A saved answer is only considered when all of these are the same: the caller (a hash of the API key, or the X-Jevcache-Tenant header), the model, the system prompt, the tools, the temperature, the conversation so far, and every other setting that shapes an answer, such as response_format, max_tokens, stop and top_p. Settings MorrowCache does not know also have to match.
 
-Exact match is tried first. Same-intent admits go through a judge. The default judge is cloud Jev. Local Kev, Laya, Laya MLX, or another System One server can be selected with ADJUDICATOR. If the judge errors, the proxy fails open and calls the model.
+Above a temperature of 0.3 only identical requests are reused.
 
-Jaccard overlap only proposes candidates. It is not the admit decision.
+## What is saved
 
-The namespace includes the tenant, model, system hash, tools hash, and a temperature bucket. A different temperature is a miss. The exact key hashes the rest of the request body as well, so a different top_p or seed is not a free hit. The prior conversation is part of the match. A 2.0 upgrade changes the cache key, so an existing database starts cold.
+- Finished written answers only, streamed or not. Truncated answers, refusals and unfinished streams are not saved.
+- Tool calls are never saved or replayed. Requests that include tools still work, and their final written answer can be saved.
+- Answers are kept for one day by default (TTL_SECONDS). Questions about things like the weather or the news are kept for 15 minutes (TTL_SHORT_SECONDS). The phrases it recognizes are English.
+- Storage is one SQLite file on your machine, for one process. Several replicas cannot share it.
 
-TURN_CACHE=off restores the 1.x behavior that bypasses streaming, a tools schema, and tool history.
+## The judge
+
+- The default is Jev, through OpenRouter, so it needs OPENROUTER_API_KEY. It costs about $0.00002 per checked request.
+- Kev, Laya, Laya MLX or another System One server can run locally instead. Set ADJUDICATOR to choose one.
+- ADJUDICATOR=none reuses identical requests only.
+- Text that looks like an API key is removed before the judge sees it. No filter catches everything.
 
 ## Limits
 
-- A wrong hit is possible. Prefer a miss over a wrong answer.
-- Freshness cues are English phrases. Stale "latest" style asks are refused while freshness is on.
-- One SQLite file, one process. Multi-replica use of the same file is unsupported.
-- No secrets belong in this file. Bring your own model key at runtime.
+- A wrong match is possible. In a test of 680 question pairs at 0.85, the judge wrongly matched 2 of 375 pairs that meant different things and recognized 34 of 305 that meant the same. Embedding similarity (all-MiniLM-L6-v2) at the same cut-off wrongly matched 26 and recognized 22. The method is on https://morrowcache.vercel.app/benchmark.
+- /v1/responses returns 501. Use /v1/chat/completions.
+- TURN_CACHE=off restores the 1.x behavior, which skips the cache for streaming, tools and tool history.
+
+## Response headers
+
+- X-Jevcache: HIT, MISS or BYPASS
+- X-Jevcache-Tier: exact, jev, turn_exact or turn_jev, on a hit
+- X-Jevcache-Reason: why a request was not reused, when the reason is known

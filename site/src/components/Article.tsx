@@ -1,157 +1,141 @@
-import type { ReactNode } from "react"
-import { Link } from "react-router-dom"
-import { ArrowLeft, ArrowRight } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react"
+import { CopyCode } from "@/components/Copy"
+import { Text } from "@/components/Text"
+import type { QA } from "@/content/pageFaq"
 
-/** Long-form page: guides, named comparisons, integrations and the benchmark. */
+/** Blue opening shared by every page except the home page. `children` sit under the introduction. */
+export function PageHead({ title, lede, up, children }: { title: string; lede: ReactNode; up?: boolean; children?: ReactNode }) {
+  return (
+    <header className="doc-head" data-ground="blue">
+      <div className="in">
+        {up && (
+          <p className="up">
+            <a href="/compare">All comparisons</a>
+          </p>
+        )}
+        <h1>{title}</h1>
+        <p className="lede">{lede}</p>
+        {children}
+      </div>
+    </header>
+  )
+}
+
+type Heading = { id: string; children: string }
+
+/** A page to read: introduction, list of its headings, text, sources. */
 export function Article({
-  eyebrow,
   title,
   lede,
+  up,
+  head,
   updated,
-  back,
   sources,
   children,
 }: {
-  eyebrow: string
   title: string
   lede: ReactNode
-  /** ISO date shown as "Updated …". Keep in sync with routes.ts. */
+  /** Show the link back to all comparisons. */
+  up?: boolean
+  /** Goes under the introduction, on blue. */
+  head?: ReactNode
+  /** ISO date. Keep in step with seo/routes.ts. */
   updated: string
-  back?: { to: string; label: string }
   sources?: { label: string; href: string }[]
   children: ReactNode
 }) {
-  const date = new Date(`${updated}T00:00:00Z`).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  })
+  const headings = Children.toArray(children).filter(
+    (child): child is ReactElement<Heading> => isValidElement(child) && child.type === H2,
+  )
+  const date = new Date(`${updated}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })
   return (
-    <main className="relative z-10 text-bone">
-      <section className="px-4 pb-12 pt-12 sm:px-6 sm:pt-20">
-        <div className="mx-auto max-w-3xl">
-          {back && (
-            <div className="mb-10">
-              <Link
-                to={back.to}
-                className="group inline-flex items-center gap-2 text-sm text-muted no-underline transition-colors hover:text-bone"
-              >
-                <ArrowLeft className="size-3.5 transition-transform group-hover:-translate-x-0.5" />
-                {back.label}
-              </Link>
-            </div>
-          )}
-          <p className="eyebrow">{eyebrow}</p>
-          <h1 className="h-display mt-6 text-[clamp(2.2rem,5vw,3.75rem)]">{title}</h1>
-          <div className="mt-6 text-pretty text-base leading-relaxed text-body sm:text-lg">{lede}</div>
-          <p className="mt-6 font-mono text-xs text-muted">
-            Updated <time dateTime={updated}>{date}</time>
-          </p>
-        </div>
-      </section>
-
-      <article className="px-4 pb-20 sm:px-6">
-        <div className="mx-auto max-w-3xl border-t border-line pt-4">{children}</div>
-      </article>
-
-      {sources && sources.length > 0 && (
-        <section className="px-4 pb-16 sm:px-6">
-          <div className="mx-auto max-w-3xl border-t border-line pt-8">
-            <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Sources</h2>
-            <ol className="mt-4 space-y-2 text-sm text-muted">
-              {sources.map((s, i) => (
-                <li key={s.href} className="flex gap-3">
-                  <span className="font-mono text-xs leading-6">{String(i + 1).padStart(2, "0")}</span>
-                  <a href={s.href} className="leading-6 text-body underline decoration-line-strong underline-offset-4 hover:text-bone">
-                    {s.label}
-                  </a>
+    <main id="content">
+      <PageHead title={title} lede={lede} up={up}>
+        {head}
+      </PageHead>
+      <div className="doc-body" data-ground="ink">
+        <div className="in">
+          <nav className="toc" aria-label="On this page">
+            <p>On this page</p>
+            <ul>
+              {headings.map(({ props }) => (
+                <li key={props.id}>
+                  <a href={`#${props.id}`}>{props.children}</a>
                 </li>
               ))}
-            </ol>
-          </div>
-        </section>
-      )}
-
-      <section className="px-4 pb-24 sm:px-6 sm:pb-32">
-        <div className="mx-auto flex max-w-3xl flex-col gap-6 border-t border-line pt-10 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="h-display text-[clamp(1.4rem,2.6vw,2rem)]">Try it on your own traffic.</p>
-            <p className="mt-2 font-mono text-sm text-muted">npx @kushalicious/jevcache@latest start --demo</p>
-          </div>
-          <a href="/agent-setup" className="btn-line w-fit">
-            Set it up
-            <ArrowRight className="size-4" />
-          </a>
+            </ul>
+          </nav>
+          <article className="prose">
+            {children}
+            <footer className="sources">
+              {sources && (
+                <>
+                  <h2 id="sources">Sources</h2>
+                  <ul>
+                    {sources.map(({ label, href }) => (
+                      <li key={href}>
+                        <a href={href}>{label}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p>
+                Last checked <time dateTime={updated}>{date}</time>
+              </p>
+            </footer>
+          </article>
         </div>
-      </section>
+      </div>
     </main>
   )
 }
 
-export function H2({ id, children }: { id?: string; children: ReactNode }) {
+/** Every H2 is listed under "On this page", so it takes plain text and an id. */
+export function H2({ id, children }: Heading) {
+  return <h2 id={id}>{children}</h2>
+}
+
+/** Code or a file to copy. `label` says where it goes. */
+export function Sample({ label, tall, children }: { label?: string; tall?: boolean; children: string }) {
   return (
-    <h2 id={id} className="section-anchor mt-14 text-2xl font-medium tracking-tight text-bone sm:text-[1.75rem]">
-      {children}
-    </h2>
-  )
-}
-
-export function H3({ children }: { children: ReactNode }) {
-  return <h3 className="mt-8 text-lg font-medium text-bone">{children}</h3>
-}
-
-export function P({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn("mt-5 text-[16px] leading-[1.75] text-body", className)}>{children}</p>
-}
-
-export function UL({ children }: { children: ReactNode }) {
-  return <ul className="mt-5 list-disc space-y-2 pl-5 text-[16px] leading-[1.7] text-body marker:text-muted">{children}</ul>
-}
-
-export function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[0.88em] text-bone">{children}</code>
-}
-
-export function Pre({ label, children }: { label?: string; children: string }) {
-  return (
-    <figure className="mt-6 overflow-hidden rounded-lg border border-line bg-panel">
-      {label && (
-        <figcaption className="border-b border-line px-4 py-2 font-mono text-[11px] text-muted">{label}</figcaption>
-      )}
-      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-bone">
+    <figure className={tall ? "sample prompt" : "sample"}>
+      {label && <figcaption>{label}</figcaption>}
+      <pre tabIndex={0}>
         <code>{children}</code>
       </pre>
+      <CopyCode text={children} />
     </figure>
   )
 }
 
-export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+/**
+ * The first cell of each row is its heading. In plain text, `backticks` mark code.
+ * On phones each row becomes a small list that repeats the column headings, which is what data-head is for.
+ * That layout makes browsers forget it is a table, so the roles say it out loud.
+ */
+export function Table({ label, head, rows }: { label: string; head: string[]; rows: ReactNode[][] }) {
+  const show = (cell: ReactNode) => (typeof cell === "string" ? <Text>{cell}</Text> : cell)
   return (
-    <div className="mt-6 overflow-x-auto rounded-lg border border-line">
-      <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b border-line bg-panel">
-            {head.map((h) => (
-              <th key={h} scope="col" className="px-4 py-3 font-medium text-bone">
-                {h}
-              </th>
-            ))}
+    <div className="table">
+      <table role="table" aria-label={label}>
+        <thead role="rowgroup">
+          <tr role="row">
+            {head.map((h, i) =>
+              h ? <th key={i} role="columnheader" scope="col">{h}</th> : <td key={i} role="cell" />,
+            )}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row, i) => (
-            <tr key={i} className="border-b border-line last:border-b-0">
+            <tr key={i} role="row">
               {row.map((cell, j) =>
-                j === 0 ? (
-                  <th key={j} scope="row" className="px-4 py-3 align-top font-medium text-bone">
-                    {cell}
-                  </th>
-                ) : (
-                  <td key={j} className="px-4 py-3 align-top leading-relaxed text-body">
-                    {cell}
+                j ? (
+                  <td key={j} role="cell" data-head={head.length > 2 ? head[j] : undefined}>
+                    <span>{show(cell)}</span>
                   </td>
+                ) : (
+                  <th key={j} role="rowheader" scope="row">{show(cell)}</th>
                 ),
               )}
             </tr>
@@ -162,36 +146,16 @@ export function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   )
 }
 
-export function Note({ children }: { children: ReactNode }) {
+/** Questions on a page. seo/routes.ts publishes the same list as structured data. */
+export function Asked({ items }: { items: QA[] }) {
   return (
-    <aside className="mt-6 border-l-2 border-hit/60 bg-panel px-5 py-4 text-[15px] leading-relaxed text-body">
-      {children}
-    </aside>
-  )
-}
-
-export function A({ href, children }: { href: string; children: ReactNode }) {
-  const internal = href.startsWith("/")
-  const cls = "text-bone underline decoration-line-strong underline-offset-4 hover:decoration-hit"
-  return internal ? (
-    <Link to={href} className={cls}>
-      {children}
-    </Link>
-  ) : (
-    <a href={href} className={cls}>
-      {children}
-    </a>
-  )
-}
-
-/** Visible FAQ. Pass the same array to the route's `faq` so JSON-LD matches the page. */
-export function FAQList({ items }: { items: { q: string; a: string }[] }) {
-  return (
-    <dl className="mt-6 border-t border-line">
-      {items.map((f) => (
-        <div key={f.q} className="border-b border-line py-6">
-          <dt className="text-base font-medium text-bone sm:text-lg">{f.q}</dt>
-          <dd className="mt-3 text-[15px] leading-relaxed text-body">{f.a}</dd>
+    <dl className="asked">
+      {items.map(({ q, a }) => (
+        <div key={q}>
+          <dt>{q}</dt>
+          <dd>
+            <Text>{a}</Text>
+          </dd>
         </div>
       ))}
     </dl>

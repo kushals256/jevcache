@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 /** Last known good figures — keep close to live npm/GitHub so first paint isn’t stale. */
-const FALLBACK = { stars: 16, downloads: 2041 }
+const FALLBACK = { stars: 24, downloads: 2533 }
 
 /** Package first published 2026-09-19; npm range queries cap at 18 months, so sum yearly chunks. */
 const NPM_START = "2026-09-01"
