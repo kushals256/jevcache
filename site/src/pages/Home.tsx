@@ -12,6 +12,13 @@ import { BASE_URL_SNIPPET, INSTALL } from "@/content/agentPrompt"
 import { GITHUB } from "@/content/links"
 import { BEATS, type Beat, FLIGHT } from "@/world/path"
 
+/** The opening picture for upright screens. The first that fits is used, and scripts/write-routes.mjs loads the same one early. */
+const OPENING = [
+  ["slim", "(max-aspect-ratio: 99/200)"],
+  ["tall", "(max-aspect-ratio: 31/50)"],
+  ["tablet", "(orientation: portrait)"],
+] as const
+
 /** A caption sits in the page at the point of the flight it belongs to, and stays put while it can be read. */
 function Caption({ at, children }: { at: Beat; children: ReactNode }) {
   const [from, to] = BEATS[at]
@@ -115,7 +122,9 @@ export default function Home() {
       <div className="backdrop" aria-hidden="true">
         <div className="sky">
           <picture>
-            <source media="(orientation: portrait)" srcSet="/world/hero-tall.png" />
+            {OPENING.map(([shape, media]) => (
+              <source key={shape} media={media} srcSet={`/world/hero-${shape}.png`} />
+            ))}
             <img className="still" src="/world/hero.png" alt="" width={720} height={300} fetchPriority="high" />
           </picture>
           <canvas />

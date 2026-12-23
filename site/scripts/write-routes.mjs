@@ -25,6 +25,15 @@ const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf
 const shell = readFileSync(join(dist, "index.html"), "utf8")
 if (shell.includes('rel="canonical"')) throw new Error("dist/index.html is already finished. Run the full `npm run build`.")
 
+/** The styles and the two main fonts go inside each page, so its words are there in the first frame a visitor sees. */
+const SHEET = shell.match(/<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/)
+if (!SHEET) throw new Error("index.html should link one stylesheet")
+const styles = readFileSync(join(dist, SHEET[1]), "utf8")
+  .trim()
+  .replace(/url\("?\/(fonts\/Geist(?:Pixel)?-Latin\.woff2)"?\)/g, (_, file) => `url(data:font/woff2;base64,${readFileSync(join(dist, file)).toString("base64")})`)
+if (styles.split("data:font/woff2").length !== 3) throw new Error("Two fonts should go inside the page")
+if (styles.includes("</")) throw new Error("The stylesheet can't go inside a page")
+
 const attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
 const text = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const urlFor = (path) => `${SITE_URL}${path}`
@@ -131,7 +140,8 @@ function structured(route) {
   return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")
 }
 
-async function write(file, path, { title, description }, head) {
+/** `scripts` are what the page needs to come alive. It can be read without them, so they are asked for last. */
+async function write(file, path, { title, description }, head, scripts) {
   // React puts image preloads inside the body. The home page's own is added to the head below.
   const body = (await renderRoute(path)).replace(/<link rel="preload" as="image"[^>]*>/g, "")
   let html = shell
@@ -139,6 +149,11 @@ async function write(file, path, { title, description }, head) {
   html = swap(html, /<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${attr(description)}" />`)
   html = swap(html, '<meta property="og:title" content="MorrowCache" />', `<meta property="og:title" content="${attr(title)}" />`)
   html = swap(html, /<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${attr(description)}" />`)
+  html = swap(html, SHEET[0], `<style>${styles}</style>`)
+  const shared = html.match(/ *<(?:script type="module" crossorigin src|link rel="modulepreload")[^>]*>(?:<\/script>)?\n/g)
+  if (!shared) throw new Error("index.html should load the scripts")
+  for (const tag of shared) html = swap(html, tag, "")
+  html = swap(html, "</body>", `${[...new Set([...shared.map((tag) => tag.trim()), ...scripts])].map((line) => `  ${line}\n  `).join("")}</body>`)
   html = swap(html, "</head>", `${head.map((line) => `  ${line}\n  `).join("")}</head>`)
   html = swap(html, '<div id="root"></div>', `<div id="root">${body}</div>`)
   mkdirSync(dirname(join(dist, file)), { recursive: true })
@@ -155,21 +170,29 @@ for (const route of ROUTES) {
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    ...preloads(`src/pages/${PAGE_FILES[route.path]}.tsx`),
     `<script type="application/ld+json">${structured(route)}</script>`,
   ]
+  const scripts = preloads(`src/pages/${PAGE_FILES[route.path]}.tsx`)
   if (route.path === "/") {
+    scripts.push(...preloads("src/world/flight.ts"))
     head.unshift(
       '<link rel="preload" as="image" href="/world/hero.png" media="(orientation: landscape)" fetchpriority="high" />',
-      '<link rel="preload" as="image" href="/world/hero-tall.png" media="(orientation: portrait)" fetchpriority="high" />',
-      ...preloads("src/world/flight.ts"),
+      // The same choice as OPENING in Home.tsx, written so that only one can match.
+      ...[
+        ["slim", "(max-aspect-ratio: 99/200)"],
+        ["tall", "(min-aspect-ratio: 991/2000) and (max-aspect-ratio: 31/50)"],
+        ["tablet", "(min-aspect-ratio: 621/1000) and (orientation: portrait)"],
+      ].map(([shape, media]) => `<link rel="preload" as="image" href="/world/hero-${shape}.png" media="${media}" fetchpriority="high" />`),
+      '<link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/GeistMono-Latin.woff2" media="(min-width: 861px)" />',
+      // Fades the opening picture in once it's here. Without scripts it simply shows.
+      '<script>document.documentElement.dataset.picture="wait";document.addEventListener("load",e=>{if(e.target.className==="still")document.documentElement.dataset.picture="here"},true)</script>',
     )
   }
-  const body = await write(join(route.path, "index.html"), route.path, route, head)
+  const body = await write(join(route.path, "index.html"), route.path, route, head, scripts)
   const shown = body.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1].replace(/<[^>]+>/g, "")
   if (shown !== text(route.heading)) throw new Error(`${route.path} should show "${route.heading}" as its heading, not "${shown}"`)
 }
-await write("404.html", "/404", MISSING, ['<meta name="robots" content="noindex" />', ...preloads("src/pages/NotFound.tsx")])
+await write("404.html", "/404", MISSING, ['<meta name="robots" content="noindex" />'], preloads("src/pages/NotFound.tsx"))
 
 const pages = ROUTES.map((r) => `  <url><loc>${urlFor(r.path)}</loc><lastmod>${r.updated}</lastmod></url>`)
 writeFileSync(

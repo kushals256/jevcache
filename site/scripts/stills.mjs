@@ -27,6 +27,11 @@ const SHAPES = [
   { suffix: "", width: 720, height: 300, view: 1.7 },
   { suffix: "-tall", width: 252, height: 420, view: 0.52 },
 ]
+/** The opening scene fades from its still to the live one, so on upright screens it has a closer fit. Home.tsx picks. */
+const OPENING = [
+  { suffix: "-slim", width: 236, height: 420, view: 0.46 },
+  { suffix: "-tablet", width: 344, height: 420, view: 0.74 },
+]
 
 /** PNG with a palette. The scene uses few colors, so this is a fraction of the usual size. */
 function png({ width, height, palette, pixels }) {
@@ -97,7 +102,10 @@ const draw = (jobs, define = "") =>
   }, [jobs, define])
 
 mkdirSync(out, { recursive: true })
-const jobs = SHAPES.flatMap((shape) => Object.entries(MOMENTS).map(([name, at]) => ({ ...shape, at, file: `${name}${shape.suffix}.png` })))
+const jobs = [
+  ...SHAPES.flatMap((shape) => Object.entries(MOMENTS).map(([name, at]) => ({ ...shape, at, file: `${name}${shape.suffix}.png` }))),
+  ...OPENING.map((shape) => ({ ...shape, at: MOMENTS.hero, file: `hero${shape.suffix}.png` })),
+]
 const drawn = [...(await draw(jobs)), ...(await draw(BOARDS, "BOARD"))]
 drawn.forEach((shot, i) => {
   const file = png(shot)
@@ -110,8 +118,8 @@ drawn.forEach((shot, i) => {
 const [scene] = await draw([{ at: 0, width: 480, height: 210, view: 480 / 210 }])
 const logo = readFileSync(join(root, "public/logo.svg"), "utf8")
 await page.setContent(`<!doctype html><base href="${base}"><style>
-  @font-face { font-family: Pixel; src: url(/fonts/GeistPixel-Square.woff2) }
-  @font-face { font-family: Geist; src: url(/fonts/Geist-Variable.woff2); font-weight: 100 900 }
+  @font-face { font-family: Pixel; src: url(/fonts/GeistPixel-Latin.woff2) }
+  @font-face { font-family: Geist; src: url(/fonts/Geist-Latin.woff2); font-weight: 400 700 }
   * { margin: 0 }
   body { width: 1200px; height: 630px; color: #f3f3ef; font: 500 74px/1.09 Pixel; letter-spacing: -0.01em; position: relative; overflow: hidden }
   img { position: absolute; top: 0; left: 0; width: 1440px; height: 630px; image-rendering: pixelated }

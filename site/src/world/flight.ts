@@ -1,6 +1,6 @@
 import { BEATS, type Beat, FADE, FLIGHT, finaleAt, frame } from "./path"
 import { clamp } from "./pixels"
-import { createRenderer, type Renderer } from "./renderer"
+import { createRenderer, prepare, type Renderer } from "./renderer"
 
 /** Real pixels per drawn pixel. Starts at 3 and grows on big or slow screens so scrolling stays smooth. */
 const FINEST = 3
@@ -133,7 +133,8 @@ export function startFlight(root: HTMLElement): () => void {
   const stills = new Map<string, HTMLImageElement>()
   const still = () => {
     const { flown, closed } = read()
-    const name = closed ? "end" : (STILLS.find(([, until]) => flown < until)?.[0] ?? "")
+    const found = closed ? "end" : STILLS.find(([, until]) => flown < until)?.[0]
+    const name = !found || found === "hero" ? "" : found // the opening one is in the page already
     if (name && !stills.has(name)) {
       const img = new Image()
       img.alt = ""
@@ -159,13 +160,17 @@ export function startFlight(root: HTMLElement): () => void {
 
   const goLive = async () => {
     try {
+      await prepare()
+      if (cleanup.signal.aborted || calm.matches) return
       const made = await createRenderer(canvas)
       if (cleanup.signal.aborted || calm.matches) return
       renderer = made
-      page.dataset.scene = "live"
       hidden = true
       size()
       wake()
+      // The still picture stays until there is a live one to fade to.
+      await made.drawn()
+      if (renderer === made) page.dataset.scene = "live"
     } catch (reason) {
       if (cleanup.signal.aborted) return
       console.info("Showing still images instead of the live scene.", reason)
