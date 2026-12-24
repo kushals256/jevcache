@@ -1,7 +1,7 @@
 # MorrowCache plugin for Claude Code
 
 Adds an LLM response cache to the app you are building. Claude sets up
-[MorrowCache](https://morrowcache.vercel.app) (npm `@kushalicious/jevcache`), a local
+[MorrowCache](https://morrowcache.com) (npm `@kushalicious/jevcache`), a local
 OpenAI-compatible proxy, points your app's client at it, and proves a MISS then a HIT.
 
 It caches **your app's** model calls through the OpenAI Chat Completions API. It does not change
@@ -38,5 +38,5 @@ Claude can also pick these up on its own when you ask to cache LLM calls or chec
 `data/`), and at most a one-line base-URL change in your client code, shown to you first. Nothing
 is committed. Turn it off by removing `OPENAI_BASE_URL` from `.env`.
 
-Docs: [integrations](https://morrowcache.vercel.app/integrations) ·
-[benchmark](https://morrowcache.vercel.app/benchmark) · MIT
+Docs: [integrations](https://morrowcache.com/integrations) ·
+[benchmark](https://morrowcache.com/benchmark) · MIT

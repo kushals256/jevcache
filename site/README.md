@@ -1,4 +1,4 @@
-# morrowcache.vercel.app
+# morrowcache.com
 
 The product site for [MorrowCache](../README.md). React and Vite, prerendered to plain HTML, with one hand-written
 stylesheet and no UI libraries.

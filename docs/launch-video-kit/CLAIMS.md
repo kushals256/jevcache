@@ -13,7 +13,7 @@ Source of truth: repo `LAUNCH.md` + `docs/video/hf-launch/timing.json`.
 | Jaccard FPR | **0.49** | Offline @0.35, n=103 — honesty, not a flex to hide |
 | Package | `@kushalicious/jevcache@latest` | npm |
 | Port / baseURL | `127.0.0.1:8080/v1` | Local proxy |
-| Site | morrowcache.vercel.app | |
+| Site | morrowcache.com | |
 
 ## Product truths (okay to say)
 

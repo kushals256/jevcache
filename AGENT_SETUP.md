@@ -2,7 +2,7 @@
 
 Copy everything inside the box below into a **new chat**. The agent will install `@kushalicious/jevcache` (**MorrowCache**), wire your app, and prove a MISS → HIT. This file is the canonical prompt; it matches the block in the README.
 
-Live page with one-click copy: [morrowcache.vercel.app/agent-setup](https://morrowcache.vercel.app/agent-setup)
+Live page with one-click copy: [morrowcache.com/agent-setup](https://morrowcache.com/agent-setup)
 
 ---
 
@@ -33,7 +33,7 @@ Goal: run MorrowCache, a local OpenAI-compatible proxy. It skips the model when 
 
 Repo: https://github.com/kushals256/jevcache
 npm: npx @kushalicious/jevcache@latest
-Site: https://morrowcache.vercel.app/agent-setup
+Site: https://morrowcache.com/agent-setup
 
 Do ALL of the following without asking me to run terminal commands myself (you run them):
 

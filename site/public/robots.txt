@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://morrowcache.vercel.app/sitemap.xml
+Sitemap: https://morrowcache.com/sitemap.xml

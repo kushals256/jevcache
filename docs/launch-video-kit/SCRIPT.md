@@ -22,7 +22,7 @@ Times are master clock. Hook uses rows with `t < 15.00`.
 | 24.20 | 28.80 | npx @kushalicious/jevcache@latest | Mono lock |
 | 29.20 | 34.80 | Routers pick a model. | End |
 | 30.40 | 34.80 | This decides whether to **call** one. | Accent *call* |
-| 31.60 | 34.80 | morrowcache.vercel.app | End card |
+| 31.60 | 34.80 | morrowcache.com | End card |
 
 ## Paraphrase reel strings (cycle order)
 
@@ -43,4 +43,4 @@ Hold cadence ≈ 0.55–0.65s per swap to match ~100 BPM.
 
 **Reply 2 (story):** How it works — (1) Same-intent HIT 2817→423ms @ 0.94 (~6.7×) (2) Drop-in OpenAI-compatible proxy (3) Fail-open + freshness refuse.
 
-**Reply 3:** `npx @kushalicious/jevcache@latest` · https://morrowcache.vercel.app · https://github.com/kushals256/jevcache
+**Reply 3:** `npx @kushalicious/jevcache@latest` · https://morrowcache.com · https://github.com/kushals256/jevcache

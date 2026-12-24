@@ -29,6 +29,6 @@ ink `#08101f` · hit `#6ba3ff` · bone `#eef3fb` · amber `#f0a45c`
 
 ## Links
 
-- Site: https://morrowcache.vercel.app  
+- Site: https://morrowcache.com  
 - npm: `@kushalicious/jevcache`  
 - GitHub: https://github.com/kushals256/jevcache  

@@ -1,6 +1,6 @@
 // Ping IndexNow (Bing, Yandex, others) with every URL in the live sitemap.
 // Run after a production deploy: node scripts/indexnow.mjs
-const HOST = 'morrowcache.vercel.app'
+const HOST = 'morrowcache.com'
 const KEY = 'ae24e04207b20fc4a942a67cc57cd6da'
 const xml = await (await fetch(`https://${HOST}/sitemap.xml`)).text()
 const urlList = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])

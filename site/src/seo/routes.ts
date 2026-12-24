@@ -5,7 +5,7 @@
 import type { QA } from "@/content/pageFaq"
 import { GPTCACHE_FAQ, INTEGRATIONS_FAQ, LITELLM_FAQ, PROMPT_VS_RESPONSE_FAQ, SEMANTIC_CACHE_FAQ } from "@/content/pageFaq"
 
-export const SITE_URL = "https://morrowcache.vercel.app"
+export const SITE_URL = "https://morrowcache.com"
 export const SITE_NAME = "MorrowCache"
 export const NPM_PACKAGE = "@kushalicious/jevcache"
 export const NPM_URL = "https://www.npmjs.com/package/@kushalicious/jevcache"

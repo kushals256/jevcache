@@ -11,7 +11,7 @@ Goal: run MorrowCache, a local OpenAI-compatible proxy. It skips the model when 
 
 Repo: https://github.com/kushals256/jevcache
 npm: npx @kushalicious/jevcache@latest
-Site: https://morrowcache.vercel.app/agent-setup
+Site: https://morrowcache.com/agent-setup
 
 Do ALL of the following without asking me to run terminal commands myself (you run them):
 

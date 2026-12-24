@@ -11,7 +11,7 @@
 
 ## When not to use it
 
-- This website is not the proxy. Do not send requests to https://morrowcache.vercel.app/v1.
+- This website is not the proxy. Do not send requests to https://morrowcache.com/v1.
 - The Responses API is not supported. /v1/responses returns 501. Use /v1/chat/completions.
 - A wrong match is possible. In a test of 680 question pairs the judge wrongly matched 2 of 375 that meant different things. Do not use it for balances, secrets or anything that must never be reused.
 - Tool calls are returned to the caller and never saved or replayed. Requests with images or audio go straight to the model.
@@ -20,24 +20,24 @@
 
 ## Set it up
 
-- [Agent setup](https://morrowcache.vercel.app/agent-setup): A prompt for Claude Code, Codex or Cursor that installs it, connects an app and proves that it works.
-- [Integrations](https://morrowcache.vercel.app/integrations): OpenAI SDKs for Node and Python, Vercel AI SDK, LangChain, curl, Ollama, vLLM, llama.cpp, and the request headers.
+- [Agent setup](https://morrowcache.com/agent-setup): A prompt for Claude Code, Codex or Cursor that installs it, connects an app and proves that it works.
+- [Integrations](https://morrowcache.com/integrations): OpenAI SDKs for Node and Python, Vercel AI SDK, LangChain, curl, Ollama, vLLM, llama.cpp, and the request headers.
 - [README](https://raw.githubusercontent.com/kushals256/jevcache/main/README.md): Every setting, and the current version. Read it instead of pinning a version from memory.
-- [How it works, in detail](https://morrowcache.vercel.app/llms-full.txt): What counts as the same request, the judge, how long answers are kept, and the limits.
+- [How it works, in detail](https://morrowcache.com/llms-full.txt): What counts as the same request, the judge, how long answers are kept, and the limits.
 
 ## Evidence
 
-- [Benchmark](https://morrowcache.vercel.app/benchmark): The 680-pair test against embedding similarity, an earlier 100-pair test against word overlap, recorded response times, what the judge costs, and what was not measured.
+- [Benchmark](https://morrowcache.com/benchmark): The 680-pair test against embedding similarity, an earlier 100-pair test against word overlap, recorded response times, what the judge costs, and what was not measured.
 
 ## Guides and comparisons
 
-- [Semantic caching guide](https://morrowcache.vercel.app/guides/semantic-caching): How semantic caches decide what to reuse, how they go wrong, and how to test one.
-- [Prompt caching or response caching](https://morrowcache.vercel.app/guides/prompt-caching-vs-response-caching): Provider prompt caching makes input cheaper. It does not reuse answers.
-- [All comparisons](https://morrowcache.vercel.app/compare)
-- [Calling the model every time](https://morrowcache.vercel.app/compare/always-call)
-- [An exact-match cache](https://morrowcache.vercel.app/compare/exact-cache)
-- [Word overlap](https://morrowcache.vercel.app/compare/word-overlap)
-- [GPTCache](https://morrowcache.vercel.app/compare/gptcache)
-- [LiteLLM caching](https://morrowcache.vercel.app/compare/litellm-cache)
-- [Redis LangCache and RedisVL](https://morrowcache.vercel.app/compare/redis-semantic-cache)
-- [Gateway caches](https://morrowcache.vercel.app/compare/gateway-caches): Helicone, Portkey, Cloudflare AI Gateway, Bifrost, Kong.
+- [Semantic caching guide](https://morrowcache.com/guides/semantic-caching): How semantic caches decide what to reuse, how they go wrong, and how to test one.
+- [Prompt caching or response caching](https://morrowcache.com/guides/prompt-caching-vs-response-caching): Provider prompt caching makes input cheaper. It does not reuse answers.
+- [All comparisons](https://morrowcache.com/compare)
+- [Calling the model every time](https://morrowcache.com/compare/always-call)
+- [An exact-match cache](https://morrowcache.com/compare/exact-cache)
+- [Word overlap](https://morrowcache.com/compare/word-overlap)
+- [GPTCache](https://morrowcache.com/compare/gptcache)
+- [LiteLLM caching](https://morrowcache.com/compare/litellm-cache)
+- [Redis LangCache and RedisVL](https://morrowcache.com/compare/redis-semantic-cache)
+- [Gateway caches](https://morrowcache.com/compare/gateway-caches): Helicone, Portkey, Cloudflare AI Gateway, Bifrost, Kong.

@@ -9,7 +9,7 @@ Ready-to-paste cold email. Send manually from MorrowCache mail.
 - One follow-up only, **day 4–5**, if no reply. Then stop.
 - If someone replies “stop,” stop.
 - Confirm addresses still valid before send (especially catch_all).
-- Claims allowed only: OpenAI-compatible proxy, same-intent admit, fail-open, freshness refuse, `npx @kushalicious/jevcache@latest`, https://morrowcache.vercel.app, agent-setup page, optional recorded 2817ms → 423ms pair. No guaranteed savings %, no “works with every model.”
+- Claims allowed only: OpenAI-compatible proxy, same-intent admit, fail-open, freshness refuse, `npx @kushalicious/jevcache@latest`, https://morrowcache.com, agent-setup page, optional recorded 2817ms → 423ms pair. No guaranteed savings %, no “works with every model.”
 
 **Suggested order today**
 
@@ -45,9 +45,9 @@ How to try it (about 5 minutes):
 5. Send a prompt, then a paraphrase of the same question. Expect MISS then HIT (check X-Jevcache headers or http://127.0.0.1:8080/stats). Final text can HIT, including a later stream. tool_calls are never stored or replayed.
 
 Easiest path in Cursor / Claude Code: paste the setup prompt from
-https://morrowcache.vercel.app/agent-setup
+https://morrowcache.com/agent-setup
 
-Site: https://morrowcache.vercel.app
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 ```
 
@@ -70,7 +70,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ---
@@ -106,9 +106,9 @@ How to try it (about 5 minutes):
 5. Send a prompt, then a paraphrase. Expect MISS then HIT (X-Jevcache headers or http://127.0.0.1:8080/stats). Final text can HIT, including a later stream. tool_calls are never stored or replayed.
 
 Easiest path in Cursor / Claude Code: paste the setup prompt from
-https://morrowcache.vercel.app/agent-setup
+https://morrowcache.com/agent-setup
 
-Site: https://morrowcache.vercel.app
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 Would welcome your view on how this sits next to AgentBudget / Drums.
@@ -117,7 +117,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 2. Aura Guard team — rephrase & retry loops
@@ -147,8 +147,8 @@ How to try it (about 5 minutes):
 4. Upstream model key as usual. Default judge = cloud Jev (OPENROUTER_API_KEY). Local: ADJUDICATOR=kev|laya …
 5. Prompt + paraphrase → MISS then HIT. Check X-Jevcache or http://127.0.0.1:8080/stats.
 
-Setup prompt for agents: https://morrowcache.vercel.app/agent-setup
-Site: https://morrowcache.vercel.app
+Setup prompt for agents: https://morrowcache.com/agent-setup
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 Curious whether a chat-layer skip would compose with Aura Guard.
@@ -157,7 +157,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 3. Simranjeet Singh — AgentCircuit
@@ -185,8 +185,8 @@ How to try it (about 5 minutes):
 4. Upstream key as usual. Jev default needs OPENROUTER_API_KEY; or ADJUDICATOR=kev|laya for local.
 5. Paraphrase pair → MISS then HIT. Stats: http://127.0.0.1:8080/stats
 
-Agent paste setup: https://morrowcache.vercel.app/agent-setup
-Site: https://morrowcache.vercel.app
+Agent paste setup: https://morrowcache.com/agent-setup
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 If this is useful next to AgentCircuit’s fuse, I would like to hear how it fits.
@@ -195,7 +195,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 4. Albert M — RunCycles
@@ -222,8 +222,8 @@ How to try it (about 5 minutes):
 4. Upstream key + OPENROUTER_API_KEY for Jev (or ADJUDICATOR=kev|laya)
 5. Prompt + paraphrase → MISS then HIT at /stats
 
-Agent setup: https://morrowcache.vercel.app/agent-setup
-Site: https://morrowcache.vercel.app
+Agent setup: https://morrowcache.com/agent-setup
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 Would value a short take from someone shipping pre-execution guards.
@@ -232,7 +232,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 5. Martin Ortiz — Cursor ↔ Claude OpenAI proxy
@@ -259,8 +259,8 @@ How to try it (about 5 minutes):
 4. OPENROUTER_API_KEY for default Jev admits, or ADJUDICATOR=kev|laya
 5. Paraphrase pair → MISS then HIT. http://127.0.0.1:8080/stats
 
-Agent setup: https://morrowcache.vercel.app/agent-setup
-Site: https://morrowcache.vercel.app
+Agent setup: https://morrowcache.com/agent-setup
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 If you try it beside your proxy path, I would value what feels wrong.
@@ -269,7 +269,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 6. Abhishek Aggarwal — Cachet (peer)
@@ -296,8 +296,8 @@ How to try it (about 5 minutes):
 4. Jev (OPENROUTER_API_KEY) or ADJUDICATOR=kev|laya
 5. /stats or X-Jevcache headers for MISS → HIT
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Happy to compare notes on wrong hits vs misses if useful.
@@ -306,7 +306,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 7. Guglielmo Cerri — Khazad (peer)
@@ -333,8 +333,8 @@ How to try it (about 5 minutes):
 4. OPENROUTER_API_KEY (Jev) or ADJUDICATOR=kev|laya
 5. Paraphrase → MISS then HIT at http://127.0.0.1:8080/stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 If you are open to a short compare, I am listening.
@@ -343,7 +343,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### 8. Mijo Kristo — SemanticCache (peer)
@@ -370,8 +370,8 @@ How to try it (about 5 minutes):
 4. Jev or ADJUDICATOR=kev|laya
 5. Prove MISS → HIT via /stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Would value a peer check if you have bandwidth.
@@ -380,7 +380,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### Pack A — find email yourself
@@ -426,8 +426,8 @@ How to try it (about 5 minutes):
 4. Keep your upstream model key. Default same-intent judge = cloud Jev (OPENROUTER_API_KEY). Local: ADJUDICATOR=kev|laya …
 5. Prompt + paraphrase → expect MISS then HIT (X-Jevcache headers or http://127.0.0.1:8080/stats).
 
-Paste setup for Cursor / Claude Code: https://morrowcache.vercel.app/agent-setup
-Site: https://morrowcache.vercel.app
+Paste setup for Cursor / Claude Code: https://morrowcache.com/agent-setup
+Site: https://morrowcache.com
 Repo: https://github.com/kushals256/jevcache
 
 Open to a short look at whether this belongs under UBOS agent runs?
@@ -436,7 +436,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B2. Aaron Murray — Triniti
@@ -464,8 +464,8 @@ How to try it (about 5 minutes):
 4. Upstream key + OPENROUTER_API_KEY (Jev) or ADJUDICATOR=kev|laya
 5. Paraphrase pair → MISS then HIT at /stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 If this would help on your stack, a brief reply is enough.
@@ -474,7 +474,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B3. Adam Carr — BlueOcean
@@ -502,8 +502,8 @@ How to try it (about 5 minutes):
 4. Upstream key; Jev needs OPENROUTER_API_KEY (or ADJUDICATOR=kev|laya)
 5. Prove MISS → HIT via http://127.0.0.1:8080/stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Would this be useful under your chat path? Happy to take a no.
@@ -512,7 +512,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B4. Abhishyant Khare — Cofounder.co / GIC
@@ -540,8 +540,8 @@ How to try it (about 5 minutes):
 4. OPENROUTER_API_KEY for Jev, or ADJUDICATOR=kev|laya
 5. Prompt + paraphrase → MISS then HIT
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 If you try it for ten minutes, I would value what breaks.
@@ -550,7 +550,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B5. Aditya Bansod — Luma Health (careful angle)
@@ -578,8 +578,8 @@ How to try it (about 5 minutes):
 4. Upstream key + Jev/OpenRouter or local ADJUDICATOR
 5. Paraphrase FAQ → MISS then HIT at /stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Only relevant if you have that FAQ path. If not, ignore.
@@ -588,7 +588,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B6. Abhimanyu Kumbara — Welldoc (lighter priority)
@@ -616,8 +616,8 @@ How to try it (about 5 minutes):
 4. Upstream key + OPENROUTER_API_KEY or ADJUDICATOR=kev|laya
 5. /stats for MISS → HIT
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Only useful if you control an OpenAI-compatible chat path and want a low-risk experiment.
@@ -626,7 +626,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B7. Aamir Lakdawala — Journey36 (catch_all — optional)
@@ -654,8 +654,8 @@ How to try it (about 5 minutes):
 4. Upstream key + Jev (OPENROUTER_API_KEY) or local adjudicator
 5. Paraphrase → MISS then HIT
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Open to a short look if this maps to your stack?
@@ -664,7 +664,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### B8. Amar Bulsara — Andor Health (catch_all / optional)
@@ -692,8 +692,8 @@ How to try it (about 5 minutes):
 4. Upstream key + OPENROUTER_API_KEY or ADJUDICATOR=kev|laya
 5. Confirm MISS → HIT at http://127.0.0.1:8080/stats
 
-https://morrowcache.vercel.app/agent-setup
-https://morrowcache.vercel.app
+https://morrowcache.com/agent-setup
+https://morrowcache.com
 https://github.com/kushals256/jevcache
 
 Relevant only if you own a baseURL you can point at a local proxy for a trial.
@@ -702,7 +702,7 @@ Reply stop and I won’t write again.
 
 Kushal
 MorrowCache
-https://morrowcache.vercel.app
+https://morrowcache.com
 ```
 
 ### Pack B — find email yourself
@@ -733,9 +733,9 @@ Following up once. Context: MorrowCache is a local OpenAI-compatible proxy that 
 Quick path:
 1. npx @kushalicious/jevcache@latest start
 2. baseURL = http://127.0.0.1:8080/v1
-3. Or paste setup: https://morrowcache.vercel.app/agent-setup
+3. Or paste setup: https://morrowcache.com/agent-setup
 
-Site: https://morrowcache.vercel.app
+Site: https://morrowcache.com
 
 If this is not useful, reply stop and I will close the thread.
 

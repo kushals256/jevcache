@@ -1,6 +1,6 @@
 # MorrowCache, in detail
 
-> A free, open-source cache for apps that call AI models. It runs on your own machine, speaks the OpenAI Chat Completions API, and returns a saved answer when a new request asks for the same thing as an earlier one. https://morrowcache.vercel.app is the product page, not the API.
+> A free, open-source cache for apps that call AI models. It runs on your own machine, speaks the OpenAI Chat Completions API, and returns a saved answer when a new request asks for the same thing as an earlier one. https://morrowcache.com is the product page, not the API.
 
 Written for version 2.1. For the current version and every setting, read https://raw.githubusercontent.com/kushals256/jevcache/main/README.md.
 
@@ -46,7 +46,7 @@ Above a temperature of 0.3 only identical requests are reused.
 
 ## Limits
 
-- A wrong match is possible. In a test of 680 question pairs at 0.85, the judge wrongly matched 2 of 375 pairs that meant different things and recognized 34 of 305 that meant the same. Embedding similarity (all-MiniLM-L6-v2) at the same cut-off wrongly matched 26 and recognized 22. The method is on https://morrowcache.vercel.app/benchmark.
+- A wrong match is possible. In a test of 680 question pairs at 0.85, the judge wrongly matched 2 of 375 pairs that meant different things and recognized 34 of 305 that meant the same. Embedding similarity (all-MiniLM-L6-v2) at the same cut-off wrongly matched 26 and recognized 22. The method is on https://morrowcache.com/benchmark.
 - /v1/responses returns 501. Use /v1/chat/completions.
 - TURN_CACHE=off restores the 1.x behavior, which skips the cache for streaming, tools and tool history.
 

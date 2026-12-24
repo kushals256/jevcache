@@ -7,7 +7,7 @@ npx @kushalicious/jevcache@latest start --demo
 
 npm: https://www.npmjs.com/package/@kushalicious/jevcache  
 Docker: `ghcr.io/kushals256/jevcache:latest`  
-Site: https://morrowcache.vercel.app
+Site: https://morrowcache.com
 
 # Launch checklist
 
@@ -56,7 +56,7 @@ cd docs/video/hf-launch && npm run render -- -o ../../demo-launch-story.mp4 --fp
 
 **Reply 3** — links:
 > `npx @kushalicious/jevcache@latest`
-> https://morrowcache.vercel.app
+> https://morrowcache.com
 > https://github.com/kushals256/jevcache
 
 Alt text for upload: `Same-intent cache: 2817ms miss → 423ms hit at intent 0.94. Drop-in OpenAI-compatible proxy.`

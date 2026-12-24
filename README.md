@@ -9,7 +9,7 @@
   <a href="https://github.com/kushals256/jevcache/pkgs/container/jevcache"><img src="https://img.shields.io/badge/docker-ghcr.io-blue?style=for-the-badge&logo=docker&logoColor=white" alt="Docker container" /></a>
   <a href="https://www.npmjs.com/package/@kushalicious/jevcache"><img src="https://img.shields.io/npm/dt/@kushalicious/jevcache.svg?label=npm%20downloads&style=for-the-badge&logo=npm&logoColor=white&color=2ea44f" alt="npm downloads, all time" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge" alt="MIT License" /></a>
-  <a href="https://morrowcache.vercel.app"><img src="https://img.shields.io/badge/site-morrowcache-blueviolet?style=for-the-badge" alt="Website" /></a>
+  <a href="https://morrowcache.com"><img src="https://img.shields.io/badge/site-morrowcache-blueviolet?style=for-the-badge" alt="Website" /></a>
 </p>
 
 <p align="center">
@@ -19,8 +19,8 @@
 MorrowCache is a local proxy for OpenAI-compatible chat APIs. Change your client's `baseURL` to it. When the same question comes back, in the same or different words, or an agent retries the same step, it answers from a local cache instead of paying for another model call. Everything else goes to your provider unchanged.
 
 - **Package and CLI:** `@kushalicious/jevcache` / `jevcache`
-- **Site:** [morrowcache.vercel.app](https://morrowcache.vercel.app)
-- **For agents:** [morrowcache.vercel.app/llms.txt](https://morrowcache.vercel.app/llms.txt)
+- **Site:** [morrowcache.com](https://morrowcache.com)
+- **For agents:** [morrowcache.com/llms.txt](https://morrowcache.com/llms.txt)
 
 ---
 
@@ -216,7 +216,7 @@ Goal: run MorrowCache, a local OpenAI-compatible proxy. It skips the model when 
 
 Repo: https://github.com/kushals256/jevcache
 npm: npx @kushalicious/jevcache@latest
-Site: https://morrowcache.vercel.app/agent-setup
+Site: https://morrowcache.com/agent-setup
 
 Do ALL of the following without asking me to run terminal commands myself (you run them):
 
@@ -302,7 +302,7 @@ docker run --rm -p 8080:8080 \
 
 ## Links & Community
 
-* **Web:** [morrowcache.vercel.app](https://morrowcache.vercel.app)
+* **Web:** [morrowcache.com](https://morrowcache.com)
 * **npm:** [@kushalicious/jevcache](https://www.npmjs.com/package/@kushalicious/jevcache)
 * **Agent Setup Guide:** [`AGENT_SETUP.md`](./AGENT_SETUP.md)
 * **Security & Privacy:** [`SECURITY.md`](./SECURITY.md)

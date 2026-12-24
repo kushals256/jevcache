@@ -30,6 +30,6 @@
     "jaccardN": 103,
     "port": "8080",
     "package": "@kushalicious/jevcache@latest",
-    "site": "morrowcache.vercel.app"
+    "site": "morrowcache.com"
   }
 }
